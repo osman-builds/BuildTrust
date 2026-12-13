@@ -17,16 +17,16 @@ export default defineConfig({
       ],
       manifest: {
         id: '/',
-        name: 'BuildTrust — Renovation Escrow & Site Vault',
+        name: 'BuildTrust — Global Renovation Milestone Escrow',
         short_name: 'BuildTrust',
         description:
-          'Milestone renovation escrow, tamper-evident SHA-256 site evidence vault, and Cloudflare Workers AI Scope Guard.',
+          'Global renovation milestone escrow, verified site progress, and intelligent scope protection.',
         start_url: '/',
         scope: '/',
         display: 'standalone',
         orientation: 'portrait-primary',
         theme_color: '#0F172A',
-        background_color: '#F8FAFC',
+        background_color: '#09090B',
         icons: [
           {
             src: '/icons/icon-192.png',
@@ -56,9 +56,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,jpg,jpeg,webp,woff2}'],
-        globIgnores: ['**/images/avatars/**', '**/images/sites/**'],
+        globIgnores: ['**/*.map', '**/images/avatars/**', '**/images/sites/**'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/docs\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/docs\//, /^\/robots\.txt$/, /^\/sitemap\.xml$/],
         runtimeCaching: [
           {
             // Never cache private signed evidence files, auth/session/CSRF, webhooks, sandbox, or PDF certificates
@@ -121,7 +121,7 @@ export default defineConfig({
   build: {
     outDir: 'dist/client',
     emptyOutDir: true,
-    sourcemap: false,
+    sourcemap: true,
     target: 'es2022',
     rollupOptions: {
       output: {

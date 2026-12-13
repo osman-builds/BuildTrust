@@ -28,7 +28,12 @@ const DOCS_CSP_POLICY = [
 ].join('; ');
 
 export const securityHeaders: MiddlewareHandler<AppBindings> = async (c, next) => {
+  const startMs = Date.now();
+  const requestId = c.req.header('cf-ray') || crypto.randomUUID();
+
   await next();
+
+  const durMs = Math.max(0, Date.now() - startMs);
 
   // Never overwrite a stricter route-specific CSP (e.g. `default-src 'none'; sandbox` on evidence downloads)
   if (!c.res.headers.has('Content-Security-Policy')) {
@@ -43,6 +48,11 @@ export const securityHeaders: MiddlewareHandler<AppBindings> = async (c, next) =
   c.header('X-Frame-Options', 'DENY');
   c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
   c.header('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=()');
+  c.header('X-Request-Id', requestId);
+  c.header('Server-Timing', `edge;dur=${durMs}`);
+  if (c.req.path.startsWith('/api/')) {
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+  }
 };
 
 export interface RateLimitOptions {

@@ -202,6 +202,8 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
       '/icons/apple-touch-icon.png',
       '/icons/favicon.svg',
       '/manifest.webmanifest',
+      '/robots.txt',
+      '/sitemap.xml',
     ];
     for (const assetPath of requiredAssets) {
       const r = await request.get(assetPath);

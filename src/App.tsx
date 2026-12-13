@@ -404,6 +404,28 @@ export const App: React.FC = () => {
     setAutoFocusCamera(true);
   };
 
+  // Keep browser document.title in sync with active workspace & project for tab UX and SPA indexing
+  useEffect(() => {
+    if (!user) {
+      document.title = 'BuildTrust — Global Renovation Milestone Escrow & Site Progress Platform';
+      return;
+    }
+    const tabTitleMap: Record<AppTab, string> = {
+      overview: 'Overview',
+      milestones: 'Milestones',
+      evidence: 'Site Photos',
+      'scope-guard': 'Scope & Changes',
+      ledger: 'Statements',
+      portfolio: 'Global Projects Map',
+    };
+    const tabLabel = tabTitleMap[activeTab] ?? 'Workspace';
+    if (bundle?.project && activeTab !== 'portfolio') {
+      document.title = `${bundle.project.title} · ${tabLabel} | BuildTrust`;
+    } else {
+      document.title = `${tabLabel} | BuildTrust`;
+    }
+  }, [user, activeTab, bundle?.project]);
+
   if (bootstrapping) {
     return (
       <div className="min-h-dvh flex flex-col items-center justify-center bg-[#0F172A] text-white gap-3">
