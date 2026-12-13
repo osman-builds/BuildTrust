@@ -17,6 +17,7 @@ interface CreateProjectModalProps {
 }
 
 interface BoqDraftRow {
+  id: string;
   item_code: string;
   category: string;
   description: string;
@@ -26,10 +27,17 @@ interface BoqDraftRow {
 }
 
 interface MilestoneDraftRow {
+  id: string;
   title: string;
   description: string;
   amount: string;
   due_date: string;
+}
+
+let draftRowCounter = 10;
+function nextDraftId(prefix: string): string {
+  draftRowCounter += 1;
+  return `${prefix}-${draftRowCounter}`;
 }
 
 export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
@@ -43,6 +51,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
   const [currency, setCurrency] = useState<SupportedCurrency>('EUR');
   const [boqRows, setBoqRows] = useState<BoqDraftRow[]>([
     {
+      id: 'boq-init-1',
       item_code: 'BOQ-01',
       category: 'Demolition & Prep',
       description: 'Tile hacking, floor protection sheets, and debris removal',
@@ -53,6 +62,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
   ]);
   const [milestoneRows, setMilestoneRows] = useState<MilestoneDraftRow[]>([
     {
+      id: 'ms-init-1',
       title: 'Site Prep & Demolition Works',
       description: 'Initial hacking, protection sheets, and waste clearance',
       amount: '4500',
@@ -80,6 +90,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
     setSiteAddress('Site Ref: Unit 14B, Central District');
     setBoqRows([
       {
+        id: 'boq-tpl-1',
         item_code: 'BOQ-01',
         category: 'Demolition',
         description: 'Hack existing ceramic tiles, floor protection, and licensed haulage',
@@ -88,6 +99,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
         unit_price: '5000',
       },
       {
+        id: 'boq-tpl-2',
         item_code: 'BOQ-02',
         category: 'Waterproofing & Plumbing',
         description: 'Certified waterproofing membrane + concealed PPR hot/cold piping',
@@ -96,6 +108,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
         unit_price: '8000',
       },
       {
+        id: 'boq-tpl-3',
         item_code: 'BOQ-03',
         category: 'Joinery & Finishes',
         description: 'Quartz island countertop, oak cabinetry, and low-VOC handover paint',
@@ -106,18 +119,21 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
     ]);
     setMilestoneRows([
       {
+        id: 'ms-tpl-1',
         title: 'Demolition & Site Protection',
         description: 'Wall/floor tile hacking with site protection verified',
         amount: '5000',
         due_date: '2026-06-15',
       },
       {
+        id: 'ms-tpl-2',
         title: 'Waterproofing & Concealed Plumbing',
         description: '48-hour flood test and PPR pipe pressure check',
         amount: '8000',
         due_date: '2026-07-05',
       },
       {
+        id: 'ms-tpl-3',
         title: 'Joinery Installation & Handover',
         description: 'Custom cabinetry install, final touch-up, and defect clearance',
         amount: '12000',
@@ -193,16 +209,18 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="create-project-title"
-      onClick={onClose}
-    >
-      <div
-        className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/10"
-        onClick={(e) => e.stopPropagation()}
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        type="button"
+        aria-label="Close create project modal"
+        onClick={onClose}
+        className="fixed inset-0 cursor-default border-0 bg-slate-950/65 p-0 backdrop-blur-xs"
+      />
+      <dialog
+        open
+        aria-modal="true"
+        aria-labelledby="create-project-title"
+        className="relative z-10 m-0 flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border-0 bg-white p-0 text-left text-inherit shadow-2xl ring-1 ring-slate-900/10"
       >
         <div className="flex items-center justify-between bg-[#0F172A] px-5 py-4 text-white shrink-0">
           <div className="flex items-center gap-2.5">
@@ -315,6 +333,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                   setBoqRows((prev) => [
                     ...prev,
                     {
+                      id: nextDraftId('boq'),
                       item_code: `BOQ-0${prev.length + 1}`,
                       category: 'Renovation Works',
                       description: '',
@@ -333,7 +352,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
             <div className="space-y-2">
               {boqRows.map((row, idx) => (
                 <div
-                  key={idx}
+                  key={row.id}
                   className="grid grid-cols-12 gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-2.5"
                 >
                   <input
@@ -400,6 +419,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
                   setMilestoneRows((prev) => [
                     ...prev,
                     {
+                      id: nextDraftId('ms'),
                       title: `Phase ${prev.length + 1} Works`,
                       description: 'Verified completion deliverable',
                       amount: '5000',
@@ -416,7 +436,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
             <div className="space-y-2">
               {milestoneRows.map((m, idx) => (
                 <div
-                  key={idx}
+                  key={m.id}
                   className="grid grid-cols-12 gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-2.5"
                 >
                   <input
@@ -489,7 +509,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
+      </dialog>
     </div>
   );
 };

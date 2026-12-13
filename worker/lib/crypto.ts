@@ -48,12 +48,14 @@ export function randomHex(byteLength = 16): string {
 }
 
 export async function sha256Hex(data: ArrayBuffer | Uint8Array | string): Promise<string> {
-  const input: ArrayBuffer =
-    typeof data === 'string'
-      ? toArrayBuffer(textEncoder.encode(data))
-      : data instanceof Uint8Array
-        ? toArrayBuffer(data)
-        : data;
+  let input: ArrayBuffer;
+  if (typeof data === 'string') {
+    input = toArrayBuffer(textEncoder.encode(data));
+  } else if (data instanceof Uint8Array) {
+    input = toArrayBuffer(data);
+  } else {
+    input = data;
+  }
   const digest = await crypto.subtle.digest('SHA-256', input);
   return bytesToHex(new Uint8Array(digest));
 }

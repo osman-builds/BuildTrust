@@ -39,7 +39,7 @@ export const LedgerAuditTab: React.FC<LedgerAuditTabProps> = ({ bundle }) => {
   const toggleEntry = (id: number) => {
     setExpandedEntryIds((prev) => ({
       ...prev,
-      [id]: prev[id] === false ? true : false,
+      [id]: prev[id] === false,
     }));
   };
 
@@ -240,7 +240,7 @@ export const LedgerAuditTab: React.FC<LedgerAuditTabProps> = ({ bundle }) => {
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
                 }`}
               >
-                {prefix.replace(/_/g, ' ')}
+                {prefix.replaceAll('_', ' ')}
               </button>
             ))}
           </div>
@@ -305,7 +305,7 @@ export const LedgerAuditTab: React.FC<LedgerAuditTabProps> = ({ bundle }) => {
                               key={k}
                               className="max-w-full break-all rounded-md bg-slate-50 px-2 py-0.5 text-[10px] text-slate-600 border border-slate-200/70"
                             >
-                              {k.replace(/_/g, ' ')}:{' '}
+                              {k.replaceAll('_', ' ')}:{' '}
                               {typeof v === 'object' ? JSON.stringify(v) : String(v)}
                             </span>
                           ))}

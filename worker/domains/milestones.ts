@@ -95,9 +95,13 @@ export interface TransitionMilestoneResult {
   latestEvidenceSha256: string | null;
 }
 
-export async function transitionMilestone(
-  input: TransitionMilestoneInput
-): Promise<TransitionMilestoneResult> {
+type ReleaseEscrowLine = {
+  accountCode: 'CLIENT_ESCROW' | 'CONTRACTOR_PAYABLE';
+  debitCents: number;
+  creditCents: number;
+};
+
+function assertMilestoneTransitionRule(input: TransitionMilestoneInput): TransitionRule {
   const rule = MILESTONE_TRANSITIONS[input.action];
   if (!rule) {
     throw new MilestoneTransitionError(
@@ -106,7 +110,6 @@ export async function transitionMilestone(
       'INVALID_ACTION'
     );
   }
-
   if (!rule.allowedRoles.includes(input.actorRole)) {
     throw new MilestoneTransitionError(
       `Forbidden: role '${input.actorRole}' cannot perform '${String(input.action)}' on a milestone.`,
@@ -114,7 +117,6 @@ export async function transitionMilestone(
       'FORBIDDEN_ROLE'
     );
   }
-
   if (!rule.from.includes(input.milestone.status)) {
     throw new MilestoneTransitionError(
       `Invalid milestone state transition from '${input.milestone.status}' to '${rule.to}'.`,
@@ -122,7 +124,99 @@ export async function transitionMilestone(
       'INVALID_STATE_TRANSITION'
     );
   }
+  return rule;
+}
 
+function buildReleaseLines(rule: TransitionRule, amountCents: number): ReleaseEscrowLine[] | null {
+  if (rule.to !== 'released') return null;
+  return [
+    { accountCode: 'CLIENT_ESCROW', debitCents: amountCents, creditCents: 0 },
+    { accountCode: 'CONTRACTOR_PAYABLE', debitCents: 0, creditCents: amountCents },
+  ];
+}
+
+function resolveNextDisputeReason(
+  toStatus: MilestoneStatus,
+  milestone: MilestoneRow,
+  reason?: string
+): string | null {
+  if (toStatus === 'disputed') {
+    return (reason || 'Dispute flagged for mediator review').slice(0, 500);
+  }
+  if (toStatus === 'funded' || toStatus === 'released') {
+    return null;
+  }
+  return milestone.dispute_reason;
+}
+
+function resolveMilestoneAuditAction(
+  action: keyof typeof MILESTONE_TRANSITIONS,
+  toStatus: MilestoneStatus
+): string {
+  if (action === 'resolve_release') return 'milestone.mediator_released';
+  if (action === 'resolve_refund_to_escrow') return 'milestone.mediator_returned_to_escrow';
+  return `milestone.${toStatus}`;
+}
+
+async function ensureSufficientEscrowBalance(
+  db: D1Database,
+  projectId: number,
+  amountCents: number,
+  releaseLines: ReleaseEscrowLine[]
+): Promise<void> {
+  validateEscrowLines(releaseLines);
+  const clientEscrowBalance = await getClientEscrowBalanceCents(db, projectId);
+  if (clientEscrowBalance < amountCents) {
+    throw new MilestoneTransitionError(
+      `Insufficient CLIENT_ESCROW balance (${clientEscrowBalance}) to release milestone (${amountCents}).`,
+      409,
+      'INSUFFICIENT_ESCROW_BALANCE'
+    );
+  }
+}
+
+async function postReleaseLedgerWithRollback(
+  input: TransitionMilestoneInput,
+  toStatus: MilestoneStatus,
+  releaseLines: ReleaseEscrowLine[],
+  nowIso: string
+): Promise<PostedEscrowEntry> {
+  const idempKey =
+    input.idempotencyKey || `release-m${input.milestone.id}-${crypto.randomUUID()}`;
+  const ref = generateJournalReference('JRN');
+  const actorLabel =
+    input.actorRole === 'mediator' ? 'Mediator arbitration release' : 'Client escrow release';
+
+  try {
+    return await postEscrowEntry(input.db, {
+      projectId: input.milestone.project_id,
+      reference: ref,
+      idempotencyKey: idempKey,
+      description: `${actorLabel} for Milestone ${input.milestone.sequence_no}: ${input.milestone.title}`,
+      lines: releaseLines,
+      postedAt: nowIso,
+    });
+  } catch (err) {
+    await input.db
+      .prepare(
+        'UPDATE milestones SET status = ?, dispute_reason = ?, version = version + 1, updated_at = ? WHERE id = ? AND status = ?'
+      )
+      .bind(
+        input.milestone.status,
+        input.milestone.dispute_reason,
+        input.milestone.updated_at,
+        input.milestone.id,
+        toStatus
+      )
+      .run();
+    throw err;
+  }
+}
+
+export async function transitionMilestone(
+  input: TransitionMilestoneInput
+): Promise<TransitionMilestoneResult> {
+  const rule = assertMilestoneTransitionRule(input);
   const latestEvidenceSha256 = await getLatestMilestoneEvidenceHash(
     input.db,
     input.milestone.id
@@ -137,46 +231,18 @@ export async function transitionMilestone(
     );
   }
 
-  const releaseLines =
-    rule.to === 'released'
-      ? [
-          {
-            accountCode: 'CLIENT_ESCROW' as const,
-            debitCents: input.milestone.amount_cents,
-            creditCents: 0,
-          },
-          {
-            accountCode: 'CONTRACTOR_PAYABLE' as const,
-            debitCents: 0,
-            creditCents: input.milestone.amount_cents,
-          },
-        ]
-      : null;
-
-  // SEC-02: Validate ledger lines and verify sufficient CLIENT_ESCROW balance BEFORE claiming state
+  const releaseLines = buildReleaseLines(rule, input.milestone.amount_cents);
   if (releaseLines) {
-    validateEscrowLines(releaseLines);
-    const clientEscrowBalance = await getClientEscrowBalanceCents(
+    await ensureSufficientEscrowBalance(
       input.db,
-      input.milestone.project_id
+      input.milestone.project_id,
+      input.milestone.amount_cents,
+      releaseLines
     );
-    if (clientEscrowBalance < input.milestone.amount_cents) {
-      throw new MilestoneTransitionError(
-        `Insufficient CLIENT_ESCROW balance (${clientEscrowBalance}) to release milestone (${input.milestone.amount_cents}).`,
-        409,
-        'INSUFFICIENT_ESCROW_BALANCE'
-      );
-    }
   }
 
   const nowIso = new Date().toISOString();
-  const nextDisputeReason =
-    rule.to === 'disputed'
-      ? (input.reason || 'Dispute flagged for mediator review').slice(0, 500)
-      : rule.to === 'funded' || rule.to === 'released'
-        ? null
-        : input.milestone.dispute_reason;
-
+  const nextDisputeReason = resolveNextDisputeReason(rule.to, input.milestone, input.reason);
   const expectedVersion = Number(input.milestone.version ?? 1);
 
   // Optimistic concurrency TOCTOU guard: atomically claim transition via status + version
@@ -202,44 +268,9 @@ export async function transitionMilestone(
     );
   }
 
-  let journalEntry: PostedEscrowEntry | null = null;
-
-  if (releaseLines) {
-    const idempKey =
-      input.idempotencyKey ||
-      `release-m${input.milestone.id}-${crypto.randomUUID()}`;
-    const ref = generateJournalReference('JRN');
-    const actorLabel =
-      input.actorRole === 'mediator'
-        ? 'Mediator arbitration release'
-        : 'Client escrow release';
-
-    try {
-      journalEntry = await postEscrowEntry(input.db, {
-        projectId: input.milestone.project_id,
-        reference: ref,
-        idempotencyKey: idempKey,
-        description: `${actorLabel} for Milestone ${input.milestone.sequence_no}: ${input.milestone.title}`,
-        lines: releaseLines,
-        postedAt: nowIso,
-      });
-    } catch (err) {
-      // Compensating rollback if ledger posting fails
-      await input.db
-        .prepare(
-          'UPDATE milestones SET status = ?, dispute_reason = ?, version = version + 1, updated_at = ? WHERE id = ? AND status = ?'
-        )
-        .bind(
-          input.milestone.status,
-          input.milestone.dispute_reason,
-          input.milestone.updated_at,
-          input.milestone.id,
-          rule.to
-        )
-        .run();
-      throw err;
-    }
-  }
+  const journalEntry = releaseLines
+    ? await postReleaseLedgerWithRollback(input, rule.to, releaseLines, nowIso)
+    : null;
 
   const updated = await input.db
     .prepare('SELECT * FROM milestones WHERE id = ?')
@@ -250,15 +281,10 @@ export async function transitionMilestone(
     throw new Error('Milestone vanished after update');
   }
 
-  const auditAction =
-    input.action === 'resolve_release' || input.action === 'resolve_refund_to_escrow'
-      ? `milestone.mediator_${input.action === 'resolve_release' ? 'released' : 'returned_to_escrow'}`
-      : `milestone.${rule.to}`;
-
   await writeAuditLog(input.db, {
     projectId: input.milestone.project_id,
     actorId: input.actorId,
-    action: auditAction,
+    action: resolveMilestoneAuditAction(input.action, rule.to),
     subjectType: 'milestone',
     subjectId: input.milestone.id,
     ipAddress: input.ipAddress,

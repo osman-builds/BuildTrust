@@ -19,7 +19,7 @@ import type {
   UserRole,
   VariationOrder,
 } from '../types';
-import { newIdempotencyKey } from './format';
+import { defaultAvatarForRole, newIdempotencyKey } from './format';
 
 export class ApiError extends Error {
   status: number;
@@ -69,68 +69,82 @@ interface RequestOptions {
   suppressUnauthorizedHook?: boolean;
 }
 
-async function apiRequest<T>(path: string, opts: RequestOptions = {}): Promise<T> {
-  const method = opts.method ?? 'GET';
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-  };
-
+function buildRequestHeaders(method: string, opts: RequestOptions): Record<string, string> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
   if (!opts.formData && opts.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
-
   if (method !== 'GET' && !opts.skipCsrf && csrfToken) {
     headers['X-CSRF-Token'] = csrfToken;
   }
-
   if (opts.idempotencyKey) {
     headers['Idempotency-Key'] = opts.idempotencyKey;
   }
+  return headers;
+}
 
+function buildRequestBody(opts: RequestOptions): BodyInit | undefined {
+  if (opts.formData) return opts.formData;
+  if (opts.body !== undefined) return JSON.stringify(opts.body);
+  return undefined;
+}
+
+function parseJsonObject(text: string): Record<string, unknown> | null {
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function shouldTriggerUnauthorized(status: number, path: string, suppress?: boolean): boolean {
+  return (
+    status === 401 &&
+    !suppress &&
+    !path.startsWith('/api/v1/auth/login') &&
+    !path.startsWith('/api/v1/auth/register')
+  );
+}
+
+function extractApiErrorMessage(
+  res: Response,
+  data: Record<string, unknown> | null
+): string {
+  let errMsg = `Request failed with status ${res.status}`;
+  if (typeof data?.error === 'string' && data.error) {
+    errMsg = data.error;
+  } else if (typeof data?.message === 'string' && data.message) {
+    errMsg = data.message;
+  }
+  if (res.status === 429) {
+    const retryAfter = res.headers.get('Retry-After');
+    if (retryAfter && !errMsg.toLowerCase().includes('retry')) {
+      errMsg = `${errMsg} Please wait ${retryAfter}s before retrying.`;
+    }
+  }
+  return errMsg;
+}
+
+async function apiRequest<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const method = opts.method ?? 'GET';
   const res = await fetch(path, {
     method,
     credentials: 'include',
-    headers,
-    body: opts.formData
-      ? opts.formData
-      : opts.body !== undefined
-      ? JSON.stringify(opts.body)
-      : undefined,
+    headers: buildRequestHeaders(method, opts),
+    body: buildRequestBody(opts),
   });
 
   const text = await res.text();
-  let data: Record<string, unknown> | null = null;
-  if (text) {
-    try {
-      data = JSON.parse(text) as Record<string, unknown>;
-    } catch {
-      data = null;
-    }
-  }
+  const data = parseJsonObject(text);
 
   if (!res.ok) {
-    if (
-      res.status === 401 &&
-      !opts.suppressUnauthorizedHook &&
-      !path.startsWith('/api/v1/auth/login') &&
-      !path.startsWith('/api/v1/auth/register')
-    ) {
+    if (shouldTriggerUnauthorized(res.status, path, opts.suppressUnauthorizedHook)) {
       setCsrfToken(null);
       onUnauthorizedHandler?.();
     }
-
-    let errMsg =
-      (typeof data?.error === 'string' && data.error) ||
-      (typeof data?.message === 'string' && data.message) ||
-      `Request failed with status ${res.status}`;
-    if (res.status === 429) {
-      const retryAfter = res.headers.get('Retry-After');
-      if (retryAfter && !errMsg.toLowerCase().includes('retry')) {
-        errMsg = `${errMsg} Please wait ${retryAfter}s before retrying.`;
-      }
-    }
     throw new ApiError(
-      errMsg,
+      extractApiErrorMessage(res, data),
       res.status,
       typeof data?.code === 'string' ? data.code : undefined,
       data ?? text
@@ -167,12 +181,7 @@ export function sanitizeAppUrl(url: unknown, fallback: string): string {
 
 function sanitizeUser(raw: Record<string, unknown>): User {
   const role = String(raw.role ?? 'client') as UserRole;
-  const fallbackAvatar =
-    role === 'contractor'
-      ? '/images/avatar-contractor.jpg'
-      : role === 'mediator'
-      ? '/images/avatar-mediator.jpg'
-      : '/images/avatar-client.jpg';
+  const fallbackAvatar = defaultAvatarForRole(role);
   return {
     id: Number(raw.id),
     name: String(raw.name ?? ''),
@@ -251,6 +260,53 @@ function normalizeEvidence(raw: Record<string, unknown>): EvidenceFile {
   };
 }
 
+function resolveNumericField(primary: unknown, secondary: unknown, fallback: number): number {
+  if (primary !== undefined) return Number(primary);
+  if (secondary !== undefined) return Number(secondary);
+  return fallback;
+}
+
+function resolveBooleanField(primary: unknown, secondary: unknown, fallback: boolean): boolean {
+  if (primary !== undefined) return Boolean(primary);
+  if (secondary !== undefined) return Boolean(secondary);
+  return fallback;
+}
+
+function normalizeLedgerAccounts(
+  raw: Record<string, unknown> | null | undefined,
+  accTotals: Map<string, { debit: number; credit: number }>
+): EscrowAccountBalance[] {
+  const balancesObj = raw?.balances as Record<string, number> | undefined;
+  if (balancesObj && typeof balancesObj === 'object') {
+    const orderedCodes: Array<'CLIENT_ESCROW' | 'CONTRACTOR_PAYABLE' | 'PLATFORM_HOLD'> = [
+      'CLIENT_ESCROW',
+      'CONTRACTOR_PAYABLE',
+      'PLATFORM_HOLD',
+    ];
+    return orderedCodes.map((code) => {
+      const sums = accTotals.get(code) ?? { debit: 0, credit: 0 };
+      return {
+        code,
+        currency: String(raw?.currency ?? 'EUR'),
+        debit_cents: sums.debit,
+        credit_cents: sums.credit,
+        balance_cents: Number(balancesObj[code] ?? 0),
+      };
+    });
+  }
+  if (Array.isArray(raw?.accounts)) {
+    return (raw.accounts as Record<string, unknown>[]).map((a) => ({
+      id: a.id !== undefined ? Number(a.id) : undefined,
+      code: String(a.code ?? ''),
+      currency: String(a.currency ?? 'EUR'),
+      debit_cents: Number(a.debit_cents ?? a.total_debit_cents ?? 0),
+      credit_cents: Number(a.credit_cents ?? a.total_credit_cents ?? 0),
+      balance_cents: Number(a.balance_cents ?? 0),
+    }));
+  }
+  return [];
+}
+
 function normalizeLedger(raw: Record<string, unknown> | null | undefined): LedgerSummary {
   const entriesRaw = Array.isArray(raw?.entries) ? (raw.entries as Record<string, unknown>[]) : [];
 
@@ -283,35 +339,7 @@ function normalizeLedger(raw: Record<string, unknown> | null | undefined): Ledge
     }
   }
 
-  let accounts: EscrowAccountBalance[] = [];
-  const balancesObj = raw?.balances as Record<string, number> | undefined;
-  if (balancesObj && typeof balancesObj === 'object') {
-    const orderedCodes: Array<'CLIENT_ESCROW' | 'CONTRACTOR_PAYABLE' | 'PLATFORM_HOLD'> = [
-      'CLIENT_ESCROW',
-      'CONTRACTOR_PAYABLE',
-      'PLATFORM_HOLD',
-    ];
-    accounts = orderedCodes.map((code) => {
-      const sums = accTotals.get(code) ?? { debit: 0, credit: 0 };
-      return {
-        code,
-        currency: String(raw?.currency ?? 'EUR'),
-        debit_cents: sums.debit,
-        credit_cents: sums.credit,
-        balance_cents: Number(balancesObj[code] ?? 0),
-      };
-    });
-  } else if (Array.isArray(raw?.accounts)) {
-    accounts = (raw.accounts as Record<string, unknown>[]).map((a) => ({
-      id: a.id !== undefined ? Number(a.id) : undefined,
-      code: String(a.code ?? ''),
-      currency: String(a.currency ?? 'EUR'),
-      debit_cents: Number(a.debit_cents ?? a.total_debit_cents ?? 0),
-      credit_cents: Number(a.credit_cents ?? a.total_credit_cents ?? 0),
-      balance_cents: Number(a.balance_cents ?? 0),
-    }));
-  }
-
+  const accounts = normalizeLedgerAccounts(raw, accTotals);
   const computedDebits = entries.reduce(
     (sum, entry) => sum + entry.lines.reduce((s, l) => s + l.debit_cents, 0),
     0
@@ -322,24 +350,21 @@ function normalizeLedger(raw: Record<string, unknown> | null | undefined): Ledge
   );
 
   const totalsObj = raw?.totals as Record<string, unknown> | undefined;
-  const totalDebits =
-    totalsObj?.total_debit_cents !== undefined
-      ? Number(totalsObj.total_debit_cents)
-      : raw?.total_debits_cents !== undefined
-      ? Number(raw.total_debits_cents)
-      : computedDebits;
-  const totalCredits =
-    totalsObj?.total_credit_cents !== undefined
-      ? Number(totalsObj.total_credit_cents)
-      : raw?.total_credits_cents !== undefined
-      ? Number(raw.total_credits_cents)
-      : computedCredits;
-  const isBalanced =
-    totalsObj?.is_balanced !== undefined
-      ? Boolean(totalsObj.is_balanced)
-      : raw?.is_balanced !== undefined
-      ? Boolean(raw.is_balanced)
-      : totalDebits === totalCredits;
+  const totalDebits = resolveNumericField(
+    totalsObj?.total_debit_cents,
+    raw?.total_debits_cents,
+    computedDebits
+  );
+  const totalCredits = resolveNumericField(
+    totalsObj?.total_credit_cents,
+    raw?.total_credits_cents,
+    computedCredits
+  );
+  const isBalanced = resolveBooleanField(
+    totalsObj?.is_balanced,
+    raw?.is_balanced,
+    totalDebits === totalCredits
+  );
 
   return {
     accounts,
@@ -513,12 +538,7 @@ export const api = {
     const rawMembers = (detailRes.members ?? []) as Array<Record<string, unknown>>;
     const members: ProjectMember[] = rawMembers.map((m) => {
       const mRole = String(m.role ?? 'client') as UserRole;
-      const fallbackAvatar =
-        mRole === 'contractor'
-          ? '/images/avatar-contractor.jpg'
-          : mRole === 'mediator'
-          ? '/images/avatar-mediator.jpg'
-          : '/images/avatar-client.jpg';
+      const fallbackAvatar = defaultAvatarForRole(mRole);
       return {
         id: Number(m.id ?? m.user_id ?? 0),
         user_id: Number(m.user_id ?? m.id ?? 0),

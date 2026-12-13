@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import {
   attachAuthContext,
   buildClearSessionCookie,
@@ -174,6 +174,272 @@ function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+interface ValidatedBoqDraft {
+  item_code: string;
+  category: string;
+  description: string;
+  quantity: number;
+  unit: string;
+  unit_price_cents: number;
+}
+
+interface ValidatedMilestoneDraft {
+  title: string;
+  description: string;
+  amount_cents: number;
+  due_date: string | null;
+}
+
+function validateProjectBoqItems(
+  rawInput: unknown
+): { ok: true; items: ValidatedBoqDraft[] } | { ok: false; error: string } {
+  const rawBoq = Array.isArray(rawInput) ? rawInput.slice(0, 50) : [];
+  const validatedBoq: ValidatedBoqDraft[] = [];
+  const seenBoqCodes = new Set<string>();
+
+  for (let i = 0; i < rawBoq.length; i++) {
+    const item = rawBoq[i] as Record<string, unknown>;
+    const itemCode = String(item.item_code || `BOQ-${String(i + 1).padStart(2, '0')}`)
+      .trim()
+      .toUpperCase()
+      .slice(0, 32);
+    const category = String(item.category || '').trim().slice(0, 100);
+    const description = String(item.description || '').trim().slice(0, 400);
+    const quantity = Number(item.quantity);
+    const unit = String(item.unit || 'lump sum').trim().slice(0, 40);
+    const unitPriceCents = Number(item.unit_price_cents);
+    const lineTotal = Math.round(quantity * unitPriceCents);
+
+    const invalid =
+      !itemCode ||
+      seenBoqCodes.has(itemCode) ||
+      category.length < 2 ||
+      description.length < 3 ||
+      !Number.isFinite(quantity) ||
+      quantity <= 0 ||
+      quantity > MAX_BOQ_QUANTITY ||
+      !Number.isSafeInteger(unitPriceCents) ||
+      unitPriceCents < 0 ||
+      unitPriceCents > MAX_MONEY_CENTS ||
+      !Number.isSafeInteger(lineTotal) ||
+      lineTotal > MAX_MONEY_CENTS;
+
+    if (invalid) {
+      return { ok: false, error: `Invalid BOQ item at index ${i}` };
+    }
+    seenBoqCodes.add(itemCode);
+    validatedBoq.push({
+      item_code: itemCode,
+      category,
+      description,
+      quantity,
+      unit,
+      unit_price_cents: unitPriceCents,
+    });
+  }
+  return { ok: true, items: validatedBoq };
+}
+
+function validateProjectMilestones(
+  rawInput: unknown
+): { ok: true; items: ValidatedMilestoneDraft[] } | { ok: false; error: string } {
+  const rawMilestones = Array.isArray(rawInput) ? rawInput.slice(0, 30) : [];
+  const validatedMilestones: ValidatedMilestoneDraft[] = [];
+
+  for (let i = 0; i < rawMilestones.length; i++) {
+    const ms = rawMilestones[i] as Record<string, unknown>;
+    const msTitle = String(ms.title || '').trim().slice(0, 160);
+    const msDesc = String(ms.description || '').trim().slice(0, 500);
+    const amountCents = Number(ms.amount_cents);
+    const dueDate = ms.due_date ? String(ms.due_date).trim().slice(0, 32) : null;
+
+    if (
+      msTitle.length < 3 ||
+      msDesc.length < 3 ||
+      !Number.isSafeInteger(amountCents) ||
+      amountCents <= 0 ||
+      amountCents > MAX_MONEY_CENTS
+    ) {
+      return { ok: false, error: `Invalid milestone at index ${i}` };
+    }
+    validatedMilestones.push({
+      title: msTitle,
+      description: msDesc,
+      amount_cents: amountCents,
+      due_date: dueDate,
+    });
+  }
+  return { ok: true, items: validatedMilestones };
+}
+
+async function resolveEvidenceIdempotency(
+  c: Context<AppBindings>,
+  userId: number,
+  routeKey: string
+): Promise<
+  | { ok: true; idempotencyKey?: string }
+  | { ok: false; response: Response }
+> {
+  const idempotencyKey = c.req.header('idempotency-key')?.trim();
+  if (idempotencyKey !== undefined && idempotencyKey !== '' && !isValidIdempotencyKey(idempotencyKey)) {
+    return {
+      ok: false,
+      response: c.json(
+        { error: 'Invalid Idempotency-Key header format', code: 'INVALID_IDEMPOTENCY_KEY' },
+        400
+      ),
+    };
+  }
+  if (!idempotencyKey) return { ok: true };
+
+  const cached = await checkIdempotency(c.env.DB, idempotencyKey, userId, routeKey);
+  if (cached.conflict) {
+    return {
+      ok: false,
+      response: c.json(
+        { error: 'Idempotency-Key already used on another request', code: 'IDEMPOTENCY_KEY_REUSE' },
+        409
+      ),
+    };
+  }
+  if (cached.hit && cached.statusCode) {
+    c.header('X-Idempotency-Replayed', 'true');
+    return {
+      ok: false,
+      response: c.json(cached.body as Record<string, unknown>, cached.statusCode as 201),
+    };
+  }
+  return { ok: true, idempotencyKey };
+}
+
+function readOptionalFormText(
+  formData: FormData,
+  key: string,
+  maxLen: number
+): string | null {
+  const raw = formData.get(key);
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed ? trimmed.slice(0, maxLen) : null;
+}
+
+async function parseMultipartEvidenceUpload(
+  c: Context<AppBindings>,
+  maxAllowedBytes: number
+): Promise<
+  | {
+      ok: true;
+      bytes: Uint8Array;
+      validated: ReturnType<typeof validateEvidenceUpload>;
+      capturedAt: string;
+      gpsNote: string | null;
+    }
+  | { ok: false; response: Response }
+> {
+  const contentLength = Number(c.req.header('content-length') || '0');
+  const maxMb = (maxAllowedBytes / (1024 * 1024)).toFixed(0);
+  if (Number.isFinite(contentLength) && contentLength > maxAllowedBytes + 128 * 1024) {
+    return {
+      ok: false,
+      response: c.json(
+        { error: `File exceeds maximum allowed size of ${maxMb} MB.`, code: 'FILE_TOO_LARGE' },
+        413
+      ),
+    };
+  }
+
+  const formData = await c.req.formData().catch(() => null);
+  if (!formData) {
+    return {
+      ok: false,
+      response: c.json({ error: 'Expected multipart/form-data upload', code: 'BAD_REQUEST' }, 400),
+    };
+  }
+
+  const fileEntry = formData.get('file');
+  if (!fileEntry || typeof fileEntry === 'string') {
+    return {
+      ok: false,
+      response: c.json(
+        { error: 'Missing file field in multipart upload', code: 'VALIDATION_ERROR' },
+        422
+      ),
+    };
+  }
+
+  const uploadedFile = fileEntry as File;
+  if (typeof uploadedFile.size === 'number' && uploadedFile.size > maxAllowedBytes) {
+    return {
+      ok: false,
+      response: c.json(
+        { error: `File exceeds maximum allowed size of ${maxMb} MB.`, code: 'FILE_TOO_LARGE' },
+        413
+      ),
+    };
+  }
+
+  const bytes = new Uint8Array(await uploadedFile.arrayBuffer());
+  let validated: ReturnType<typeof validateEvidenceUpload>;
+  try {
+    validated = validateEvidenceUpload(bytes, uploadedFile.name || 'upload.bin', maxAllowedBytes);
+  } catch (err) {
+    if (err instanceof EvidenceValidationError) {
+      return { ok: false, response: c.json({ error: err.message, code: err.code }, err.statusCode) };
+    }
+    throw err;
+  }
+
+  const capturedAt = readOptionalFormText(formData, 'captured_at', 64) ?? new Date().toISOString();
+  const gpsNote = readOptionalFormText(formData, 'gps_note', 240);
+
+  return { ok: true, bytes, validated, capturedAt, gpsNote };
+}
+
+function validateVariationOrderPayload(body: {
+  title?: string;
+  line_items_text?: string;
+  requested_cents?: number;
+  milestone_id?: number | null;
+}):
+  | { ok: true; title: string; lineItemsText: string; requestedCents: number; milestoneId: number | null }
+  | { ok: false; error: string; code: string } {
+  const title = String(body.title || '').trim().slice(0, 180);
+  const lineItemsText = String(body.line_items_text || '').trim().slice(0, 5000);
+  const requestedCents = Number(body.requested_cents);
+  const hasMilestoneId =
+    body.milestone_id !== undefined &&
+    body.milestone_id !== null &&
+    String(body.milestone_id).trim() !== '';
+  const milestoneId = hasMilestoneId ? parsePositiveInt(String(body.milestone_id)) : null;
+
+  if (hasMilestoneId && milestoneId === -1) {
+    return {
+      ok: false,
+      error: 'milestone_id must be a valid positive integer or null',
+      code: 'INVALID_MILESTONE_ID',
+    };
+  }
+  if (title.length < 3 || lineItemsText.length < 5) {
+    return {
+      ok: false,
+      error: 'Variation title and line_items_text are required',
+      code: 'VALIDATION_ERROR',
+    };
+  }
+  if (
+    !Number.isSafeInteger(requestedCents) ||
+    requestedCents <= 0 ||
+    requestedCents > MAX_MONEY_CENTS
+  ) {
+    return {
+      ok: false,
+      error: 'requested_cents must be a positive safe integer within contract limits',
+      code: 'VALIDATION_ERROR',
+    };
+  }
+  return { ok: true, title, lineItemsText, requestedCents, milestoneId };
 }
 
 export function createApp() {
@@ -611,7 +877,7 @@ export function createApp() {
 
     const bytes = await readEvidenceBytes(c.env, evidence);
     const safeDispositionName = sanitizeFilename(evidence.original_name).replace(
-      /["\\\r\n\x00-\x1f]/g,
+      /["\\\x00-\x1f]/g,
       ''
     );
     // SEC-04: Serve PDFs strictly as attachment; inline only for raster images
@@ -740,96 +1006,17 @@ export function createApp() {
       );
     }
 
-    const rawBoq = Array.isArray(body.boq_items) ? body.boq_items.slice(0, 50) : [];
-    const validatedBoq: Array<{
-      item_code: string;
-      category: string;
-      description: string;
-      quantity: number;
-      unit: string;
-      unit_price_cents: number;
-    }> = [];
-    const seenBoqCodes = new Set<string>();
-
-    for (let i = 0; i < rawBoq.length; i++) {
-      const item = rawBoq[i];
-      const itemCode = String(item.item_code || `BOQ-${String(i + 1).padStart(2, '0')}`)
-        .trim()
-        .toUpperCase()
-        .slice(0, 32);
-      const category = String(item.category || '').trim().slice(0, 100);
-      const description = String(item.description || '').trim().slice(0, 400);
-      const quantity = Number(item.quantity);
-      const unit = String(item.unit || 'lump sum').trim().slice(0, 40);
-      const unitPriceCents = Number(item.unit_price_cents);
-
-      const lineTotal = Math.round(quantity * unitPriceCents);
-      if (
-        !itemCode ||
-        seenBoqCodes.has(itemCode) ||
-        category.length < 2 ||
-        description.length < 3 ||
-        !Number.isFinite(quantity) ||
-        quantity <= 0 ||
-        quantity > MAX_BOQ_QUANTITY ||
-        !Number.isSafeInteger(unitPriceCents) ||
-        unitPriceCents < 0 ||
-        unitPriceCents > MAX_MONEY_CENTS ||
-        !Number.isSafeInteger(lineTotal) ||
-        lineTotal > MAX_MONEY_CENTS
-      ) {
-        return c.json(
-          { error: `Invalid BOQ item at index ${i}`, code: 'VALIDATION_ERROR' },
-          422
-        );
-      }
-      seenBoqCodes.add(itemCode);
-      validatedBoq.push({
-        item_code: itemCode,
-        category,
-        description,
-        quantity,
-        unit,
-        unit_price_cents: unitPriceCents,
-      });
+    const boqResult = validateProjectBoqItems(body.boq_items);
+    if (!boqResult.ok) {
+      return c.json({ error: boqResult.error, code: 'VALIDATION_ERROR' }, 422);
     }
+    const validatedBoq = boqResult.items;
 
-    const rawMilestones = Array.isArray(body.milestones)
-      ? body.milestones.slice(0, 30)
-      : [];
-    const validatedMilestones: Array<{
-      title: string;
-      description: string;
-      amount_cents: number;
-      due_date: string | null;
-    }> = [];
-
-    for (let i = 0; i < rawMilestones.length; i++) {
-      const ms = rawMilestones[i];
-      const msTitle = String(ms.title || '').trim().slice(0, 160);
-      const msDesc = String(ms.description || '').trim().slice(0, 500);
-      const amountCents = Number(ms.amount_cents);
-      const dueDate = ms.due_date ? String(ms.due_date).trim().slice(0, 32) : null;
-
-      if (
-        msTitle.length < 3 ||
-        msDesc.length < 3 ||
-        !Number.isSafeInteger(amountCents) ||
-        amountCents <= 0 ||
-        amountCents > MAX_MONEY_CENTS
-      ) {
-        return c.json(
-          { error: `Invalid milestone at index ${i}`, code: 'VALIDATION_ERROR' },
-          422
-        );
-      }
-      validatedMilestones.push({
-        title: msTitle,
-        description: msDesc,
-        amount_cents: amountCents,
-        due_date: dueDate,
-      });
+    const milestoneResult = validateProjectMilestones(body.milestones);
+    if (!milestoneResult.ok) {
+      return c.json({ error: milestoneResult.error, code: 'VALIDATION_ERROR' }, 422);
     }
+    const validatedMilestones = milestoneResult.items;
 
     const milestoneSum = validatedMilestones.reduce((s, m) => s + m.amount_cents, 0);
     const boqSum = validatedBoq.reduce(
@@ -1954,96 +2141,22 @@ export function createApp() {
         );
       }
 
-      const idempotencyKey = c.req.header('idempotency-key')?.trim();
-      if (idempotencyKey !== undefined && idempotencyKey !== '' && !isValidIdempotencyKey(idempotencyKey)) {
-        return c.json(
-          { error: 'Invalid Idempotency-Key header format', code: 'INVALID_IDEMPOTENCY_KEY' },
-          400
-        );
-      }
       const routeKey = `POST:/api/v1/milestones/${milestoneId}/evidence`;
-      if (idempotencyKey) {
-        const cached = await checkIdempotency(
-          c.env.DB,
-          idempotencyKey,
-          guard.user.id,
-          routeKey
-        );
-        if (cached.conflict) {
-          return c.json(
-            { error: 'Idempotency-Key already used on another request', code: 'IDEMPOTENCY_KEY_REUSE' },
-            409
-          );
-        }
-        if (cached.hit && cached.statusCode) {
-          c.header('X-Idempotency-Replayed', 'true');
-          return c.json(cached.body as Record<string, unknown>, cached.statusCode as 201);
-        }
-      }
+      const idempCheck = await resolveEvidenceIdempotency(c, guard.user.id, routeKey);
+      if (!idempCheck.ok) return idempCheck.response;
+      const { idempotencyKey } = idempCheck;
 
       const maxAllowedBytes = c.env.EVIDENCE_BUCKET
         ? MAX_EVIDENCE_BYTES
         : MAX_D1_EVIDENCE_BYTES;
 
       // SEC-05: Guard isolate memory BEFORE reading multipart body / arrayBuffer
-      const contentLength = Number(c.req.header('content-length') || '0');
-      if (Number.isFinite(contentLength) && contentLength > maxAllowedBytes + 128 * 1024) {
-        const maxMb = (maxAllowedBytes / (1024 * 1024)).toFixed(0);
-        return c.json(
-          { error: `File exceeds maximum allowed size of ${maxMb} MB.`, code: 'FILE_TOO_LARGE' },
-          413
-        );
-      }
+      const parsedUpload = await parseMultipartEvidenceUpload(c, maxAllowedBytes);
+      if (!parsedUpload.ok) return parsedUpload.response;
 
-      let formData: FormData;
-      try {
-        formData = await c.req.formData();
-      } catch {
-        return c.json({ error: 'Expected multipart/form-data upload', code: 'BAD_REQUEST' }, 400);
-      }
-
-      const fileEntry = formData.get('file');
-      if (!fileEntry || typeof fileEntry === 'string') {
-        return c.json({ error: 'Missing file field in multipart upload', code: 'VALIDATION_ERROR' }, 422);
-      }
-
-      const uploadedFile = fileEntry as File;
-      if (typeof uploadedFile.size === 'number' && uploadedFile.size > maxAllowedBytes) {
-        const maxMb = (maxAllowedBytes / (1024 * 1024)).toFixed(0);
-        return c.json(
-          { error: `File exceeds maximum allowed size of ${maxMb} MB.`, code: 'FILE_TOO_LARGE' },
-          413
-        );
-      }
-
-      const bytes = new Uint8Array(await uploadedFile.arrayBuffer());
-
-      let validated: ReturnType<typeof validateEvidenceUpload>;
-      try {
-        validated = validateEvidenceUpload(
-          bytes,
-          uploadedFile.name || 'upload.bin',
-          maxAllowedBytes
-        );
-      } catch (err) {
-        if (err instanceof EvidenceValidationError) {
-          return c.json({ error: err.message, code: err.code }, err.statusCode);
-        }
-        throw err;
-      }
-
+      const { bytes, validated, capturedAt, gpsNote } = parsedUpload;
       const sha256Hash = await computeEvidenceSha256(bytes);
       const nowIso = new Date().toISOString();
-      const capturedAtRaw = formData.get('captured_at');
-      const capturedAt =
-        typeof capturedAtRaw === 'string' && capturedAtRaw.trim()
-          ? capturedAtRaw.trim().slice(0, 64)
-          : nowIso;
-      const gpsNoteRaw = formData.get('gps_note');
-      const gpsNote =
-        typeof gpsNoteRaw === 'string' && gpsNoteRaw.trim()
-          ? gpsNoteRaw.trim().slice(0, 240)
-          : null;
 
       const storageKey = `vault/p${milestone.project_id}/m${milestone.id}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${validated.detected.canonicalExt}`;
 
@@ -2214,40 +2327,11 @@ export function createApp() {
         return c.json({ error: 'Invalid JSON request body', code: 'BAD_REQUEST' }, 400);
       }
 
-      const title = String(body.title || '').trim().slice(0, 180);
-      const lineItemsText = String(body.line_items_text || '').trim().slice(0, 5000);
-      const requestedCents = Number(body.requested_cents);
-      const hasMilestoneId =
-        body.milestone_id !== undefined &&
-        body.milestone_id !== null &&
-        String(body.milestone_id).trim() !== '';
-      const milestoneId = hasMilestoneId
-        ? parsePositiveInt(String(body.milestone_id))
-        : null;
-
-      if (hasMilestoneId && milestoneId === -1) {
-        return c.json(
-          { error: 'milestone_id must be a valid positive integer or null', code: 'INVALID_MILESTONE_ID' },
-          422
-        );
+      const validatedVo = validateVariationOrderPayload(body);
+      if (!validatedVo.ok) {
+        return c.json({ error: validatedVo.error, code: validatedVo.code }, 422);
       }
-
-      if (title.length < 3 || lineItemsText.length < 5) {
-        return c.json(
-          { error: 'Variation title and line_items_text are required', code: 'VALIDATION_ERROR' },
-          422
-        );
-      }
-      if (
-        !Number.isSafeInteger(requestedCents) ||
-        requestedCents <= 0 ||
-        requestedCents > MAX_MONEY_CENTS
-      ) {
-        return c.json(
-          { error: 'requested_cents must be a positive safe integer within contract limits', code: 'VALIDATION_ERROR' },
-          422
-        );
-      }
+      const { title, lineItemsText, requestedCents, milestoneId } = validatedVo;
 
       // If milestone_id supplied, ensure it belongs to THIS project (anti-IDOR)
       if (milestoneId && milestoneId > 0) {

@@ -516,17 +516,16 @@ export const ScopeGuardTab: React.FC<ScopeGuardTabProps> = ({
                         <div className="space-y-2">
                           {review.flags.map((flag, idx) => {
                             const isHigh = flag.severity === 'high';
-                            const isMed = flag.severity === 'medium';
+                            let flagContainerClass = 'border-slate-200 bg-slate-50';
+                            if (isHigh) {
+                              flagContainerClass = 'border-red-200/80 bg-red-50/50';
+                            } else if (flag.severity === 'medium') {
+                              flagContainerClass = 'border-amber-200/80 bg-amber-50/50';
+                            }
                             return (
                               <div
                                 key={`${flag.type}-${idx}`}
-                                className={`rounded-xl border p-3 text-xs ${
-                                  isHigh
-                                    ? 'border-red-200/80 bg-red-50/50'
-                                    : isMed
-                                    ? 'border-amber-200/80 bg-amber-50/50'
-                                    : 'border-slate-200 bg-slate-50'
-                                }`}
+                                className={`rounded-xl border p-3 text-xs ${flagContainerClass}`}
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div className="flex items-center gap-1.5 font-semibold text-slate-900">
@@ -732,7 +731,7 @@ export const ScopeGuardTab: React.FC<ScopeGuardTabProps> = ({
                   {submittingVo ? (
                     <>
                       <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                      Running Cost Review…
+                      <span>Running Cost Review…</span>
                     </>
                   ) : (
                     'Submit for Cost Review'

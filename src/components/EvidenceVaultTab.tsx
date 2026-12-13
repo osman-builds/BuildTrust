@@ -96,6 +96,238 @@ async function compressLargeImageIfNeeded(file: File): Promise<{ file: File; com
   }
 }
 
+interface OfflineQueuePanelProps {
+  queuedItems: OfflineEvidenceItem[];
+  isSyncing: boolean;
+  effectiveOnline: boolean;
+  onRemoveQueued: (id: string) => void;
+  onTriggerSync: () => void;
+}
+
+const OfflineQueuePanel: React.FC<OfflineQueuePanelProps> = ({
+  queuedItems,
+  isSyncing,
+  effectiveOnline,
+  onRemoveQueued,
+  onTriggerSync,
+}) => (
+  <section className="rounded-2xl border border-slate-200/80 bg-white p-5 lg:col-span-4 flex flex-col justify-between">
+    <div>
+      <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h3 className="text-sm font-semibold text-slate-900">Saved on Device</h3>
+        <span className="text-xs font-semibold text-slate-500 tabular-nums">
+          {queuedItems.length}
+        </span>
+      </div>
+
+      {queuedItems.length === 0 ? (
+        <p className="mt-4 text-xs leading-relaxed text-slate-500">
+          All site photos are up to date. Photos captured while offline are stored here and
+          uploaded automatically once reconnected.
+        </p>
+      ) : (
+        <div className="mt-3 space-y-2.5 max-h-56 overflow-y-auto pr-1">
+          {queuedItems.map((q) => (
+            <div
+              key={q.id}
+              className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 text-xs flex items-start justify-between gap-2"
+            >
+              <div className="min-w-0">
+                <div className="truncate font-semibold text-slate-900">{q.fileName}</div>
+                <div className="text-[11px] text-slate-600 truncate">{q.milestoneTitle}</div>
+                <div className="mt-0.5 text-[10px] text-slate-500 tabular-nums">
+                  {formatBytes(q.sizeBytes)}
+                </div>
+                {q.lastError && <div className="mt-1 text-[11px] text-red-600">{q.lastError}</div>}
+              </div>
+              <button
+                type="button"
+                onClick={() => onRemoveQueued(q.id)}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"
+                aria-label={`Remove saved photo ${q.fileName}`}
+              >
+                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+
+    {queuedItems.length > 0 && (
+      <div className="mt-4 pt-3 border-t border-slate-100">
+        <button
+          type="button"
+          disabled={isSyncing || !effectiveOnline}
+          onClick={onTriggerSync}
+          className="flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-40"
+        >
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`}
+            strokeWidth={1.75}
+          />
+          Upload Now ({queuedItems.length})
+        </button>
+      </div>
+    )}
+  </section>
+);
+
+interface EvidenceGalleryCardProps {
+  ev: EvidenceFile;
+  stageNumber: number;
+  isCopied: boolean;
+  onOpenLightbox: (ev: EvidenceFile) => void;
+  onCopyId: (ev: EvidenceFile) => void;
+}
+
+const EvidenceGalleryCard: React.FC<EvidenceGalleryCardProps> = ({
+  ev,
+  stageNumber,
+  isCopied,
+  onOpenLightbox,
+  onCopyId,
+}) => {
+  const isPdf = ev.mime_type === 'application/pdf';
+  return (
+    <article className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white transition hover:border-slate-300">
+      <div className="aspect-4/3 bg-slate-100 overflow-hidden">
+        {isPdf ? (
+          <div className="flex h-full flex-col items-center justify-center p-4 text-slate-600">
+            <FileText className="h-10 w-10 text-slate-400" strokeWidth={1.5} />
+            <span className="mt-2 text-xs font-semibold text-slate-700 truncate max-w-full">
+              {ev.original_name}
+            </span>
+            <a
+              href={ev.signed_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              Download PDF
+            </a>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onOpenLightbox(ev)}
+            aria-label={`Inspect ${ev.original_name}`}
+            className="block h-full w-full cursor-zoom-in border-0 bg-transparent p-0"
+          >
+            <img
+              src={ev.signed_url}
+              alt={ev.original_name}
+              className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+            />
+          </button>
+        )}
+      </div>
+
+      <div className="flex flex-1 flex-col justify-between p-4">
+        <div>
+          <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+            <span className="font-medium tabular-nums">Stage {stageNumber}</span>
+            <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+              <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
+              Verified Original
+            </span>
+          </div>
+
+          <h4 className="mt-1 truncate text-sm font-semibold text-slate-900">{ev.original_name}</h4>
+          {ev.gps_note && <p className="mt-1 text-xs text-slate-500 truncate">{ev.gps_note}</p>}
+        </div>
+
+        <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+          <span className="truncate tabular-nums">
+            {formatDateTime(ev.captured_at || ev.created_at)}
+          </span>
+          <button
+            type="button"
+            onClick={() => onCopyId(ev)}
+            title={ev.sha256_hash}
+            aria-label={`Copy Certificate ID for ${ev.original_name}`}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
+          >
+            {isCopied ? (
+              <Check className="h-3 w-3 text-emerald-600" strokeWidth={2} />
+            ) : (
+              <Copy className="h-3 w-3" strokeWidth={1.75} />
+            )}
+            Copy ID
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+};
+
+interface EvidenceLightboxProps {
+  item: EvidenceFile;
+  onClose: () => void;
+  onCopyId: (ev: EvidenceFile) => void;
+}
+
+const EvidenceLightbox: React.FC<EvidenceLightboxProps> = ({ item, onClose, onCopyId }) => (
+  <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <button
+      type="button"
+      aria-label="Close site upload preview"
+      onClick={onClose}
+      className="fixed inset-0 cursor-default border-0 bg-slate-950/85 p-0 backdrop-blur-sm"
+    />
+    <dialog
+      open
+      aria-modal="true"
+      aria-labelledby="lightbox-title"
+      className="relative z-10 m-0 flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-y-auto rounded-2xl border-0 bg-slate-950 p-0 text-left text-white shadow-2xl ring-1 ring-white/15"
+    >
+      <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5 text-white shrink-0">
+        <div className="min-w-0">
+          <div id="lightbox-title" className="truncate text-sm font-semibold">
+            {item.original_name}
+          </div>
+          <div className="text-xs text-slate-400">
+            {item.gps_note || 'Verified Original Site Record'}
+          </div>
+        </div>
+        <button
+          type="button"
+          aria-label="Close photo preview"
+          onClick={onClose}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
+        >
+          <X className="h-5 w-5" strokeWidth={1.75} />
+        </button>
+      </div>
+      <div className="bg-black flex items-center justify-center max-h-[70dvh]">
+        <img
+          src={item.signed_url}
+          alt={item.original_name}
+          className="max-h-[70dvh] w-auto object-contain"
+        />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-950 px-5 py-3 text-xs text-slate-300 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-slate-400">Certificate ID:</span>
+          <span className="font-mono text-[11px] text-emerald-400 truncate tabular-nums">
+            {shortHash(item.sha256_hash, 16, 12)}
+          </span>
+          <button
+            type="button"
+            onClick={() => onCopyId(item)}
+            className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-white/20"
+          >
+            Copy ID
+          </button>
+        </div>
+        <span className="tabular-nums text-slate-400">
+          {formatDateTime(item.captured_at || item.created_at)}
+        </span>
+      </div>
+    </dialog>
+  </div>
+);
+
 export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
   bundle,
   userId,
@@ -171,7 +403,7 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
   }, [autoFocusCamera, onCameraFocused]);
 
   useEffect(() => {
-    if (!selectedFile || !selectedFile.type.startsWith('image/')) {
+    if (!selectedFile?.type.startsWith('image/')) {
       setPreviewUrl(null);
       return;
     }
@@ -219,6 +451,34 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
     );
   };
 
+  const clearSelectedInput = () => {
+    setSelectedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const saveForOfflineSync = async (
+    preparedFile: File,
+    milestoneId: number,
+    milestoneTitle: string,
+    capturedAt: string,
+    idempotencyKey: string,
+    detail: string
+  ) => {
+    await enqueueOfflineEvidence({
+      userId,
+      projectId: bundle.project.id,
+      milestoneId,
+      milestoneTitle,
+      file: preparedFile,
+      gpsNote: gpsNote.trim(),
+      capturedAt,
+      idempotencyKey,
+    });
+    await onRefreshQueue();
+    clearSelectedInput();
+    onNotify('warning', 'Saved on Device', detail);
+  };
+
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setUploadError(null);
@@ -252,22 +512,12 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
       }
 
       if (!effectiveOnline) {
-        await enqueueOfflineEvidence({
-          userId,
-          projectId: bundle.project.id,
-          milestoneId: selectedMilestoneId,
+        await saveForOfflineSync(
+          preparedFile,
+          selectedMilestoneId,
           milestoneTitle,
-          file: preparedFile,
-          gpsNote: gpsNote.trim(),
           capturedAt,
           idempotencyKey,
-        });
-        await onRefreshQueue();
-        setSelectedFile(null);
-        if (fileInputRef.current) fileInputRef.current.value = '';
-        onNotify(
-          'warning',
-          'Saved on Device',
           `${preparedFile.name} will upload automatically when your connection returns.`
         );
         return;
@@ -282,33 +532,21 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
           idempotencyKey,
         });
         onNotify('success', 'Site Photo Added', 'Verified original saved to your project timeline.');
-        setSelectedFile(null);
-        if (fileInputRef.current) fileInputRef.current.value = '';
+        clearSelectedInput();
         await onRefreshProject();
       } catch (err) {
-        const isNetworkFailure = err instanceof TypeError || !navigator.onLine;
-        if (isNetworkFailure) {
-          await enqueueOfflineEvidence({
-            userId,
-            projectId: bundle.project.id,
-            milestoneId: selectedMilestoneId,
+        if (err instanceof TypeError || !navigator.onLine) {
+          await saveForOfflineSync(
+            preparedFile,
+            selectedMilestoneId,
             milestoneTitle,
-            file: preparedFile,
-            gpsNote: gpsNote.trim(),
             capturedAt,
             idempotencyKey,
-          });
-          await onRefreshQueue();
-          setSelectedFile(null);
-          if (fileInputRef.current) fileInputRef.current.value = '';
-          onNotify(
-            'warning',
-            'Saved on Device',
             'Connection dropped. Your photo will upload automatically once back online.'
           );
-        } else {
-          throw err;
+          return;
         }
+        throw err;
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'This file type is not supported.';
@@ -331,6 +569,16 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
       : bundle.evidence.filter((e) => e.milestone_id === filterMilestoneId);
 
   const canUpload = userRole === 'contractor' || userRole === 'client';
+  let submitIcon: React.ReactNode;
+  if (uploading) {
+    submitIcon = (
+      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+    );
+  } else if (effectiveOnline) {
+    submitIcon = <Camera className="h-4 w-4" strokeWidth={1.75} />;
+  } else {
+    submitIcon = <CloudOff className="h-4 w-4" strokeWidth={1.75} />;
+  }
 
   return (
     <div className="space-y-6">
@@ -472,7 +720,7 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
                       {previewUrl ? (
                         <img
                           src={previewUrl}
-                          alt="Selected photo preview"
+                          alt="Selected upload preview"
                           className="h-14 w-14 rounded-lg object-cover ring-1 ring-slate-200"
                         />
                       ) : (
@@ -527,82 +775,24 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
                       : 'bg-amber-600 hover:bg-amber-700'
                   }`}
                 >
-                  {uploading ? (
-                    <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                  ) : effectiveOnline ? (
-                    <Camera className="h-4 w-4" strokeWidth={1.75} />
-                  ) : (
-                    <CloudOff className="h-4 w-4" strokeWidth={1.75} />
-                  )}
+                  {submitIcon}
                   {effectiveOnline ? 'Upload Photo' : 'Save on Device'}
                 </button>
               </div>
             </form>
           </section>
 
-          {/* Quiet Saved on Device Queue */}
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 lg:col-span-4 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <h3 className="text-sm font-semibold text-slate-900">Saved on Device</h3>
-                <span className="text-xs font-semibold text-slate-500 tabular-nums">
-                  {queuedItems.length}
-                </span>
-              </div>
-
-              {queuedItems.length === 0 ? (
-                <p className="mt-4 text-xs leading-relaxed text-slate-500">
-                  All site photos are up to date. Photos captured while offline are stored here and
-                  uploaded automatically once reconnected.
-                </p>
-              ) : (
-                <div className="mt-3 space-y-2.5 max-h-56 overflow-y-auto pr-1">
-                  {queuedItems.map((q) => (
-                    <div
-                      key={q.id}
-                      className="rounded-xl border border-amber-200 bg-amber-50/50 p-3 text-xs flex items-start justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate font-semibold text-slate-900">{q.fileName}</div>
-                        <div className="text-[11px] text-slate-600 truncate">{q.milestoneTitle}</div>
-                        <div className="mt-0.5 text-[10px] text-slate-500 tabular-nums">
-                          {formatBytes(q.sizeBytes)}
-                        </div>
-                        {q.lastError && (
-                          <div className="mt-1 text-[11px] text-red-600">{q.lastError}</div>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveQueued(q.id)}
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-600"
-                        aria-label={`Remove saved photo ${q.fileName}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {queuedItems.length > 0 && (
-              <div className="mt-4 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  disabled={isSyncing || !effectiveOnline}
-                  onClick={onTriggerSync}
-                  className="flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 disabled:opacity-40"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`}
-                    strokeWidth={1.75}
-                  />
-                  Upload Now ({queuedItems.length})
-                </button>
-              </div>
-            )}
-          </section>
+          <OfflineQueuePanel
+            queuedItems={queuedItems}
+            isSyncing={isSyncing}
+            effectiveOnline={effectiveOnline}
+            onRemoveQueued={(id) => {
+              void handleRemoveQueued(id);
+            }}
+            onTriggerSync={() => {
+              void onTriggerSync();
+            }}
+          />
         </div>
       )}
 
@@ -649,144 +839,34 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
         ) : (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {filteredEvidence.map((ev) => {
-              const isPdf = ev.mime_type === 'application/pdf';
               const milestone = bundle.milestones.find((m) => m.id === ev.milestone_id);
+              const stageNumber =
+                milestone?.sequence_no ?? ev.milestone_sequence_no ?? ev.milestone_id;
               return (
-                <article
+                <EvidenceGalleryCard
                   key={ev.id}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white transition hover:border-slate-300"
-                >
-                  <div className="aspect-4/3 bg-slate-100 overflow-hidden">
-                    {isPdf ? (
-                      <div className="flex h-full flex-col items-center justify-center p-4 text-slate-600">
-                        <FileText className="h-10 w-10 text-slate-400" strokeWidth={1.5} />
-                        <span className="mt-2 text-xs font-semibold text-slate-700 truncate max-w-full">
-                          {ev.original_name}
-                        </span>
-                        <a
-                          href={ev.signed_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mt-3 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-                        >
-                          Download PDF
-                        </a>
-                      </div>
-                    ) : (
-                      <img
-                        src={ev.signed_url}
-                        alt={ev.original_name}
-                        onClick={() => setLightboxItem(ev)}
-                        className="h-full w-full cursor-zoom-in object-cover transition duration-300 group-hover:scale-[1.03]"
-                      />
-                    )}
-                  </div>
-
-                  <div className="flex flex-1 flex-col justify-between p-4">
-                    <div>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
-                        <span className="font-medium tabular-nums">
-                          Stage {milestone?.sequence_no ?? ev.milestone_sequence_no ?? ev.milestone_id}
-                        </span>
-                        <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-                          <CheckCircle2 className="h-3 w-3" strokeWidth={2} />
-                          Verified Original
-                        </span>
-                      </div>
-
-                      <h4 className="mt-1 truncate text-sm font-semibold text-slate-900">
-                        {ev.original_name}
-                      </h4>
-                      {ev.gps_note && (
-                        <p className="mt-1 text-xs text-slate-500 truncate">{ev.gps_note}</p>
-                      )}
-                    </div>
-
-                    <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
-                      <span className="truncate tabular-nums">
-                        {formatDateTime(ev.captured_at || ev.created_at)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyCertificateId(ev)}
-                        title={ev.sha256_hash}
-                        aria-label={`Copy Certificate ID for ${ev.original_name}`}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-                      >
-                        {copiedId === ev.id ? (
-                          <Check className="h-3 w-3 text-emerald-600" strokeWidth={2} />
-                        ) : (
-                          <Copy className="h-3 w-3" strokeWidth={1.75} />
-                        )}
-                        Copy ID
-                      </button>
-                    </div>
-                  </div>
-                </article>
+                  ev={ev}
+                  stageNumber={stageNumber}
+                  isCopied={copiedId === ev.id}
+                  onOpenLightbox={setLightboxItem}
+                  onCopyId={(item) => {
+                    void handleCopyCertificateId(item);
+                  }}
+                />
               );
             })}
           </div>
         )}
       </section>
 
-      {/* Clean Lightbox Modal */}
       {lightboxItem && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="lightbox-title"
-          onClick={() => setLightboxItem(null)}
-        >
-          <div
-            className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-y-auto rounded-2xl bg-slate-950 shadow-2xl ring-1 ring-white/15"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5 text-white shrink-0">
-              <div className="min-w-0">
-                <div id="lightbox-title" className="truncate text-sm font-semibold">
-                  {lightboxItem.original_name}
-                </div>
-                <div className="text-xs text-slate-400">
-                  {lightboxItem.gps_note || 'Verified Original Site Photo'}
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label="Close photo preview"
-                onClick={() => setLightboxItem(null)}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-5 w-5" strokeWidth={1.75} />
-              </button>
-            </div>
-            <div className="bg-black flex items-center justify-center max-h-[70dvh]">
-              <img
-                src={lightboxItem.signed_url}
-                alt={lightboxItem.original_name}
-                className="max-h-[70dvh] w-auto object-contain"
-              />
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-950 px-5 py-3 text-xs text-slate-300 shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-slate-400">Certificate ID:</span>
-                <span className="font-mono text-[11px] text-emerald-400 truncate tabular-nums">
-                  {shortHash(lightboxItem.sha256_hash, 16, 12)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleCopyCertificateId(lightboxItem)}
-                  className="rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-white/20"
-                >
-                  Copy ID
-                </button>
-              </div>
-              <span className="tabular-nums text-slate-400">
-                {formatDateTime(lightboxItem.captured_at || lightboxItem.created_at)}
-              </span>
-            </div>
-          </div>
-        </div>
+        <EvidenceLightbox
+          item={lightboxItem}
+          onClose={() => setLightboxItem(null)}
+          onCopyId={(item) => {
+            void handleCopyCertificateId(item);
+          }}
+        />
       )}
     </div>
   );

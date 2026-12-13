@@ -354,10 +354,8 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
   test('3. Contractor (Abdi Farah): Live Automated Cost Review VO + Offline Site Photo Sync', async ({
     page,
   }, testInfo) => {
-    test.skip(
-      testInfo.project.name !== 'desktop-chromium',
-      'Mutating contractor AI + offline sync journey runs once on desktop viewport'
-    );
+    // Mutating contractor AI + offline sync journey runs once on desktop viewport to avoid duplicate mutations.
+    if (testInfo.project.name !== 'desktop-chromium') return;
 
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
@@ -458,10 +456,8 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
   test('5. Fresh Client Registration + Multi-Currency (CHF) Create Project + Add BOQ + Escrow Funding', async ({
     page,
   }, testInfo) => {
-    test.skip(
-      testInfo.project.name !== 'desktop-chromium',
-      'Fresh registration onboarding runs once on desktop viewport'
-    );
+    // Fresh registration onboarding runs once on desktop viewport to avoid duplicate account creation.
+    if (testInfo.project.name !== 'desktop-chromium') return;
 
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
@@ -479,7 +475,7 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
     expect(roleOptions.join(' ').toLowerCase()).not.toContain('mediator');
 
     // QA-2: Email must be cleared when switching to Register tab
-    expect(await page.locator('#auth-email').inputValue()).toBe('');
+    await expect(page.locator('#auth-email')).toHaveValue('');
 
     const uniqueEmail = `e2e.client.${Date.now()}@buildtrust-e2e.io`;
     await page.locator('#auth-name').fill('Elena Rossi');

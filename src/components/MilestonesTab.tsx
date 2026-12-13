@@ -715,16 +715,18 @@ export const MilestonesTab: React.FC<MilestonesTabProps> = ({
 
       {/* Clean Stripe-Style Escrow Transfer Modal */}
       {fundingMilestone && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="mockpay-modal-title"
-          onClick={() => setFundingMilestone(null)}
-        >
-          <div
-            className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/10"
-            onClick={(e) => e.stopPropagation()}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close escrow funding dialog"
+            onClick={() => setFundingMilestone(null)}
+            className="fixed inset-0 cursor-default border-0 bg-slate-950/60 p-0 backdrop-blur-xs"
+          />
+          <dialog
+            open
+            aria-modal="true"
+            aria-labelledby="mockpay-modal-title"
+            className="relative z-10 m-0 flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-2xl border-0 bg-white p-0 text-left text-inherit shadow-2xl ring-1 ring-slate-900/10"
           >
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 shrink-0">
               <div>
@@ -823,22 +825,24 @@ export const MilestonesTab: React.FC<MilestonesTabProps> = ({
                 </button>
               </div>
             </div>
-          </div>
+          </dialog>
         </div>
       )}
 
       {/* Release Payment Confirmation Modal */}
       {releasingMilestone && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="release-modal-title"
-          onClick={() => setReleasingMilestone(null)}
-        >
-          <div
-            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-slate-900/10"
-            onClick={(e) => e.stopPropagation()}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close release payment modal"
+            onClick={() => setReleasingMilestone(null)}
+            className="fixed inset-0 cursor-default border-0 bg-slate-950/60 p-0 backdrop-blur-xs"
+          />
+          <dialog
+            open
+            aria-modal="true"
+            aria-labelledby="release-modal-title"
+            className="relative z-10 m-0 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border-0 bg-white p-5 text-left text-inherit shadow-2xl ring-1 ring-slate-900/10"
           >
             <h3 id="release-modal-title" className="text-base font-bold text-slate-900">
               Release Milestone Payment
@@ -891,24 +895,26 @@ export const MilestonesTab: React.FC<MilestonesTabProps> = ({
                 Release {formatMoney(releasingMilestone.amount_cents, currency)}
               </button>
             </div>
-          </div>
+          </dialog>
         </div>
       )}
 
       {/* Flag Dispute Modal */}
       {disputeMilestone && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="dispute-modal-title"
-          onClick={() => setDisputeMilestone(null)}
-        >
-          <form
-            onSubmit={handleConfirmDispute}
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-slate-900/10"
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close flag dispute modal"
+            onClick={() => setDisputeMilestone(null)}
+            className="fixed inset-0 cursor-default border-0 bg-slate-950/60 p-0 backdrop-blur-xs"
+          />
+          <dialog
+            open
+            aria-modal="true"
+            aria-labelledby="dispute-modal-title"
+            className="relative z-10 m-0 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border-0 bg-white p-5 text-left text-inherit shadow-2xl ring-1 ring-slate-900/10"
           >
+            <form onSubmit={handleConfirmDispute}>
             <div className="flex items-center gap-2.5">
               <AlertTriangle className="h-5 w-5 text-red-600 shrink-0" strokeWidth={1.75} />
               <h3 id="dispute-modal-title" className="text-sm font-bold text-slate-900">
@@ -957,24 +963,27 @@ export const MilestonesTab: React.FC<MilestonesTabProps> = ({
                 Hold Funds &amp; Flag Dispute
               </button>
             </div>
-          </form>
+            </form>
+          </dialog>
         </div>
       )}
 
       {/* Mediator Resolution Modal */}
       {resolvingMilestone && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="mediator-modal-title"
-          onClick={() => setResolvingMilestone(null)}
-        >
-          <form
-            onSubmit={handleConfirmResolve}
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-slate-900/10"
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close mediator decision modal"
+            onClick={() => setResolvingMilestone(null)}
+            className="fixed inset-0 cursor-default border-0 bg-slate-950/60 p-0 backdrop-blur-xs"
+          />
+          <dialog
+            open
+            aria-modal="true"
+            aria-labelledby="mediator-modal-title"
+            className="relative z-10 m-0 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border-0 bg-white p-5 text-left text-inherit shadow-2xl ring-1 ring-slate-900/10"
           >
+            <form onSubmit={handleConfirmResolve}>
             <h3 id="mediator-modal-title" className="text-sm font-bold text-slate-900">
               Mediator Decision — Stage {resolvingMilestone.sequence_no}
             </h3>
@@ -1051,7 +1060,8 @@ export const MilestonesTab: React.FC<MilestonesTabProps> = ({
                 Confirm Decision
               </button>
             </div>
-          </form>
+            </form>
+          </dialog>
         </div>
       )}
     </div>

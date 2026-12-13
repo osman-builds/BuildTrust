@@ -21,6 +21,12 @@ function getAccountCents(bundle: ProjectDetailBundle, code: string): number {
   return Math.abs(acc.balance_cents);
 }
 
+function getScopeLabel(totalCount: number, lockedCount: number): string {
+  if (totalCount === 0) return 'Scope not added yet';
+  if (lockedCount === totalCount) return `${lockedCount} agreed scope items locked`;
+  return `${totalCount} scope items (${lockedCount} locked)`;
+}
+
 export const OverviewTab: React.FC<OverviewTabProps> = ({ bundle, onNavigate }) => {
   usePreferences();
   const { project, members, boq_items, milestones, evidence, variation_orders, ledger, audit_logs } =
@@ -41,12 +47,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ bundle, onNavigate }) 
 
   const pendingVos = variation_orders.filter((v) => v.status === 'awaiting_client');
   const boqLockedCount = boq_items.filter((i) => Boolean(i.locked_at)).length;
-  const scopeLabel =
-    boq_items.length === 0
-      ? 'Scope not added yet'
-      : boqLockedCount === boq_items.length
-      ? `${boqLockedCount} agreed scope items locked`
-      : `${boq_items.length} scope items (${boqLockedCount} locked)`;
+  const scopeLabel = getScopeLabel(boq_items.length, boqLockedCount);
 
   return (
     <div className="space-y-6">
@@ -178,18 +179,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ bundle, onNavigate }) 
           ) : (
             <div className="mt-2 divide-y divide-slate-100">
               {milestones.map((m) => (
-                <div
+                <button
                   key={m.id}
+                  type="button"
                   onClick={() => onNavigate('milestones')}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onNavigate('milestones');
-                    }
-                  }}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3.5 transition hover:bg-slate-50/70 -mx-2 px-2 rounded-xl cursor-pointer"
+                  className="flex w-full flex-wrap items-center justify-between gap-3 py-3.5 text-left transition hover:bg-slate-50/70 -mx-2 px-2 rounded-xl cursor-pointer border-0 bg-transparent"
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-900 truncate">
@@ -201,7 +195,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ bundle, onNavigate }) 
                     </div>
                   </div>
                   <MilestoneStatusPill status={m.status} />
-                </div>
+                </button>
               ))}
             </div>
           )}
@@ -229,18 +223,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ bundle, onNavigate }) 
             ) : (
               <div className="mt-3 space-y-3">
                 {pendingVos.slice(0, 2).map((vo) => (
-                  <div
+                  <button
                     key={vo.id}
+                    type="button"
                     onClick={() => onNavigate('scope-guard')}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onNavigate('scope-guard');
-                      }
-                    }}
-                    className="rounded-xl border border-slate-200/80 p-3.5 transition hover:border-slate-300 cursor-pointer"
+                    className="block w-full rounded-xl border border-slate-200/80 bg-transparent p-3.5 text-left transition hover:border-slate-300 cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-slate-900 truncate">
@@ -256,7 +243,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ bundle, onNavigate }) 
                         {vo.ai_review.summary}
                       </p>
                     )}
-                  </div>
+                  </button>
                 ))}
               </div>
             )}

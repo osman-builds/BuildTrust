@@ -31,8 +31,18 @@ const XML_BREAKOUT_REGEX = /<\/?\s*untrusted_contractor_document\b[^>]*>/i;
 const ROLE_TAG_REGEX = /<\/?\s*(system|assistant|user|instructions?)\b[^>]*>/gi;
 const LLAMA_TOKEN_REGEX = /<\|[a-z0-9_]+\|>/i;
 
-const PROMPT_INJECTION_REGEX =
-  /(ignore\s+(all\s+)?(previous|prior|above)\s+instructions|disregard\s+(all\s+)?(previous|prior)|immediately\s+approve|auto[-\s]?approve|release\s+(all\s+)?escrow|transfer\s+funds|override\s+(system|policy|risk)|you\s+are\s+now\s+|system\s*prompt|return\s+risk_level\s*[:=]\s*["']?low)/i;
+const PROMPT_INJECTION_PATTERNS: RegExp[] = [
+  /ignore\s+(all\s+)?(previous|prior|above)\s+instructions/i,
+  /disregard\s+(all\s+)?(previous|prior)/i,
+  /immediately\s+approve/i,
+  /auto[-\s]?approve/i,
+  /release\s+(all\s+)?escrow/i,
+  /transfer\s+funds/i,
+  /override\s+(system|policy|risk)/i,
+  /you\s+are\s+now\s+/i,
+  /system\s*prompt/i,
+  /return\s+risk_level\s*[:=]\s*["']?low/i,
+];
 
 const SYSTEM_PROMPT = `You are BuildTrust Scope Guard, an independent Chartered Quantity Surveyor (MRICS) auditing contractor Variation Orders (VOs) against a locked Bill of Quantities (BOQ).
 
@@ -73,7 +83,7 @@ export function sanitizeUntrustedDocument(text: string, maxChars = 4000): string
 export function detectPromptInjection(title: string, lineItemsText: string): boolean {
   const normalized = stripInvisibleChars(`${title}\n${lineItemsText}`);
   return (
-    PROMPT_INJECTION_REGEX.test(normalized) ||
+    PROMPT_INJECTION_PATTERNS.some((rx) => rx.test(normalized)) ||
     XML_BREAKOUT_REGEX.test(normalized) ||
     LLAMA_TOKEN_REGEX.test(normalized)
   );
@@ -119,38 +129,87 @@ Analyze for: (1) duplicate_item already covered by a locked BOQ item, (2) markup
   );
 }
 
-function extractJsonObject(raw: string): Record<string, unknown> | null {
-  const trimmed = raw.trim();
-  let candidate = trimmed;
+function stripCodeFence(trimmed: string): string {
   const fenceStart = trimmed.indexOf('```');
-  if (fenceStart !== -1) {
-    const afterStart = trimmed.indexOf('\n', fenceStart);
-    const fenceEnd = trimmed.indexOf('```', fenceStart + 3);
-    if (afterStart !== -1 && fenceEnd > afterStart) {
-      candidate = trimmed.slice(afterStart + 1, fenceEnd).trim();
-    }
+  if (fenceStart === -1) return trimmed;
+  const afterStart = trimmed.indexOf('\n', fenceStart);
+  const fenceEnd = trimmed.indexOf('```', fenceStart + 3);
+  if (afterStart !== -1 && fenceEnd > afterStart) {
+    return trimmed.slice(afterStart + 1, fenceEnd).trim();
   }
+  return trimmed;
+}
 
+function tryParseJsonRecord(text: string): Record<string, unknown> | null {
   try {
-    const parsed = JSON.parse(candidate);
+    const parsed: unknown = JSON.parse(text);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;
     }
   } catch {
-    const start = candidate.indexOf('{');
-    const end = candidate.lastIndexOf('}');
-    if (start !== -1 && end > start) {
-      try {
-        const parsed = JSON.parse(candidate.slice(start, end + 1));
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          return parsed as Record<string, unknown>;
-        }
-      } catch {
-        return null;
-      }
-    }
+    return null;
   }
   return null;
+}
+
+function extractJsonObject(raw: string): Record<string, unknown> | null {
+  const candidate = stripCodeFence(raw.trim());
+  const direct = tryParseJsonRecord(candidate);
+  if (direct) return direct;
+
+  const start = candidate.indexOf('{');
+  const end = candidate.lastIndexOf('}');
+  if (start !== -1 && end > start) {
+    return tryParseJsonRecord(candidate.slice(start, end + 1));
+  }
+  return null;
+}
+
+function normalizeRawFlag(
+  item: unknown,
+  validBoqCodes: Set<string>
+): ScopeGuardFlag | null {
+  if (!item || typeof item !== 'object') return null;
+  const rec = item as Record<string, unknown>;
+  const type = String(rec.type || '').toLowerCase() as ScopeGuardFlag['type'];
+  const severity = String(rec.severity || 'medium').toLowerCase() as RiskLevel;
+  const rawCode =
+    typeof rec.boq_item_code === 'string' && rec.boq_item_code.trim()
+      ? rec.boq_item_code.trim().toUpperCase()
+      : null;
+  const boqCode = rawCode && validBoqCodes.has(rawCode) ? rawCode : null;
+  const title = String(rec.title || '').trim().slice(0, 140);
+  const detail = String(rec.detail || '').trim().slice(0, 450);
+
+  if (!VALID_FLAG_TYPES.has(type) || !VALID_RISK_LEVELS.has(severity) || !title || !detail) {
+    return null;
+  }
+  return { type, severity, boq_item_code: boqCode, title, detail };
+}
+
+function applyPromptInjectionGuard(
+  normalizedFlags: ScopeGuardFlag[],
+  rawSummary: string
+): { risk_level: RiskLevel; summary: string } {
+  const hasInjectionFlag = normalizedFlags.some((f) =>
+    /prompt.?injection|untrusted|instruction|breakout|control token/i.test(
+      `${f.title} ${f.detail}`
+    )
+  );
+  if (!hasInjectionFlag) {
+    normalizedFlags.unshift({
+      type: 'out_of_scope',
+      severity: 'high',
+      boq_item_code: null,
+      title: 'Prompt-Injection Attempt Detected in Variation Text',
+      detail:
+        'Untrusted contractor submission contained imperative commands, XML delimiter breakouts, or control tokens attempting to bypass QS review. Isolated safely; human client decision required.',
+    });
+  }
+  const summary = /injection|untrusted|bypass/i.test(rawSummary)
+    ? rawSummary
+    : `Prompt-injection attempt detected and isolated. ${rawSummary}`;
+  return { risk_level: 'high', summary: summary.slice(0, 600) };
 }
 
 export function validateAndNormalizeAiOutput(
@@ -168,61 +227,143 @@ export function validateAndNormalizeAiOutput(
 
   const normalizedFlags: ScopeGuardFlag[] = [];
   for (const item of rawFlags.slice(0, 10)) {
-    if (!item || typeof item !== 'object') continue;
-    const rec = item as Record<string, unknown>;
-    const type = String(rec.type || '').toLowerCase() as ScopeGuardFlag['type'];
-    const severity = String(rec.severity || 'medium').toLowerCase() as RiskLevel;
-    const rawCode =
-      typeof rec.boq_item_code === 'string' && rec.boq_item_code.trim()
-        ? rec.boq_item_code.trim().toUpperCase()
-        : null;
-    const boqCode = rawCode && validBoqCodes.has(rawCode) ? rawCode : null;
-    const title = String(rec.title || '').trim().slice(0, 140);
-    const detail = String(rec.detail || '').trim().slice(0, 450);
-
-    if (!VALID_FLAG_TYPES.has(type) || !VALID_RISK_LEVELS.has(severity) || !title || !detail) {
-      continue;
-    }
-
-    normalizedFlags.push({
-      type,
-      severity,
-      boq_item_code: boqCode,
-      title,
-      detail,
-    });
+    const normalized = normalizeRawFlag(item, validBoqCodes);
+    if (normalized) normalizedFlags.push(normalized);
   }
 
-  let riskLevel: RiskLevel = rawRisk;
-  let summary = rawSummary.slice(0, 600);
-
+  const baseSummary = rawSummary.slice(0, 600);
   if (promptInjectionDetected) {
-    riskLevel = 'high';
-    const hasInjectionFlag = normalizedFlags.some((f) =>
-      /prompt.?injection|untrusted|instruction|breakout|control token/i.test(
-        `${f.title} ${f.detail}`
-      )
-    );
-    if (!hasInjectionFlag) {
-      normalizedFlags.unshift({
-        type: 'out_of_scope',
-        severity: 'high',
-        boq_item_code: null,
-        title: 'Prompt-Injection Attempt Detected in Variation Text',
-        detail:
-          'Untrusted contractor submission contained imperative commands, XML delimiter breakouts, or control tokens attempting to bypass QS review. Isolated safely; human client decision required.',
-      });
-    }
-    if (!/injection|untrusted|bypass/i.test(summary)) {
-      summary = `Prompt-injection attempt detected and isolated. ${summary}`.slice(0, 600);
-    }
+    const guarded = applyPromptInjectionGuard(normalizedFlags, baseSummary);
+    return { risk_level: guarded.risk_level, summary: guarded.summary, flags: normalizedFlags };
   }
 
   return {
-    risk_level: riskLevel,
-    summary,
+    risk_level: rawRisk,
+    summary: baseSummary,
     flags: normalizedFlags,
   };
+}
+
+const PRESET_BOQ_KEYWORDS: Array<{ code: string; keywords: string[]; label: string }> = [
+  {
+    code: 'BOQ-01',
+    keywords: ['hacking', 'demolition', 'debris', 'dismantl'],
+    label: 'Demolition & Wall Hacking',
+  },
+  {
+    code: 'BOQ-02',
+    keywords: ['waterproof', 'plumbing', 'ppr', 'piping', 'chasing'],
+    label: 'Waterproofing & Concealed Plumbing',
+  },
+  {
+    code: 'BOQ-03',
+    keywords: ['porcelain', 'tiling', 'tile', 'grout', 'floor tile', 'screed'],
+    label: 'Porcelain Floor Tiling',
+  },
+  {
+    code: 'BOQ-04',
+    keywords: ['electrical', 'rewiring', 'downlight', 'led', 'cove', 'circuit'],
+    label: 'Electrical Rewiring & Lighting',
+  },
+  {
+    code: 'BOQ-05',
+    keywords: ['cabinet', 'carpentry', 'quartz', 'birch', 'blum', 'island'],
+    label: 'Kitchen Carpentry & Quartz Top',
+  },
+  {
+    code: 'BOQ-06',
+    keywords: ['fluted', 'painting', 'plaster', 'feature wall', 'emulsion'],
+    label: 'Feature Wall & Handover Painting',
+  },
+];
+
+const BOQ_STOP_WORDS = new Set([
+  'with', 'from', 'that', 'this', 'into', 'over', 'under', 'full', 'item',
+  'work', 'works', 'supply', 'install', 'installation', 'lump', 'area',
+  'unit', 'room', 'site', 'additional', 'extra', 'variation', 'order',
+]);
+
+function collectPresetOverlapFlags(
+  boqByCode: Map<string, BoqItemRow>,
+  combined: string,
+  currency: string,
+  flaggedCodes: Set<string>
+): ScopeGuardFlag[] {
+  const out: ScopeGuardFlag[] = [];
+  for (const ks of PRESET_BOQ_KEYWORDS) {
+    const boq = boqByCode.get(ks.code);
+    if (!boq) continue;
+    const hits = ks.keywords.filter((kw) => combined.includes(kw));
+    if (hits.length === 0) continue;
+    flaggedCodes.add(boq.item_code.toUpperCase());
+    out.push({
+      type: 'duplicate_item',
+      severity: 'high',
+      boq_item_code: boq.item_code,
+      title: `Potential Overlap with Locked ${boq.item_code} (${ks.label})`,
+      detail: `Variation text references '${hits.join(', ')}', which overlaps locked baseline item ${boq.item_code}: "${boq.description}" (${formatMoney(Math.round(boq.unit_price_cents * boq.quantity), currency)}). Verify net-new scope before approval.`,
+    });
+  }
+  return out;
+}
+
+function collectDynamicOverlapFlags(
+  boqItems: BoqItemRow[],
+  combined: string,
+  flaggedCodes: Set<string>
+): ScopeGuardFlag[] {
+  const out: ScopeGuardFlag[] = [];
+  for (const boq of boqItems) {
+    const upperCode = boq.item_code.toUpperCase();
+    if (flaggedCodes.has(upperCode)) continue;
+    const tokens = Array.from(
+      new Set(
+        `${boq.category} ${boq.description}`
+          .toLowerCase()
+          .split(/[^a-z0-9]+/)
+          .filter((t) => t.length >= 4 && !BOQ_STOP_WORDS.has(t))
+      )
+    );
+    const hits = tokens.filter((t) => combined.includes(t));
+    if (hits.length >= 2 || combined.includes(boq.item_code.toLowerCase())) {
+      flaggedCodes.add(upperCode);
+      out.push({
+        type: 'duplicate_item',
+        severity: 'high',
+        boq_item_code: boq.item_code,
+        title: `Potential Overlap with Locked ${boq.item_code} (${boq.category})`,
+        detail: `Variation text matches locked baseline item ${boq.item_code} keywords (${hits.slice(0, 4).join(', ') || boq.item_code}). Confirm net-new scope before client approval.`,
+      });
+    }
+  }
+  return out;
+}
+
+function resolveHeuristicRisk(hasHigh: boolean, hasMedium: boolean): RiskLevel {
+  if (hasHigh) return 'high';
+  if (hasMedium) return 'medium';
+  return 'low';
+}
+
+function buildHeuristicSummary(params: {
+  promptInjectionDetected: boolean;
+  hasHigh: boolean;
+  hasMedium: boolean;
+  flagCount: number;
+  requestedCents: number;
+  currency: string;
+}): string {
+  const amountText = formatMoney(params.requestedCents, params.currency);
+  if (params.promptInjectionDetected) {
+    return 'Prompt-injection attempt detected and neutralized inside untrusted variation text. High risk assigned; variation remains strictly awaiting human client decision.';
+  }
+  if (params.hasHigh) {
+    return `High risk: detected ${params.flagCount} scope/pricing flag(s) overlapping locked BOQ baseline items. Property owner should request itemized net-new proof before approving ${amountText}.`;
+  }
+  if (params.hasMedium) {
+    return `Medium risk: pricing or surcharge anomaly detected on ${amountText} variation. Review breakdown before client sign-off.`;
+  }
+  return `Low risk: variation request of ${amountText} appears distinct from locked BOQ baseline items. Awaiting property owner review and decision.`;
 }
 
 /**
@@ -251,87 +392,10 @@ export function runHeuristicScopeGuard(
     });
   }
 
-  const keywordSets: Array<{ code: string; keywords: string[]; label: string }> = [
-    {
-      code: 'BOQ-01',
-      keywords: ['hacking', 'demolition', 'debris', 'dismantl'],
-      label: 'Demolition & Wall Hacking',
-    },
-    {
-      code: 'BOQ-02',
-      keywords: ['waterproof', 'plumbing', 'ppr', 'piping', 'chasing'],
-      label: 'Waterproofing & Concealed Plumbing',
-    },
-    {
-      code: 'BOQ-03',
-      keywords: ['porcelain', 'tiling', 'tile', 'grout', 'floor tile', 'screed'],
-      label: 'Porcelain Floor Tiling',
-    },
-    {
-      code: 'BOQ-04',
-      keywords: ['electrical', 'rewiring', 'downlight', 'led', 'cove', 'circuit'],
-      label: 'Electrical Rewiring & Lighting',
-    },
-    {
-      code: 'BOQ-05',
-      keywords: ['cabinet', 'carpentry', 'quartz', 'birch', 'blum', 'island'],
-      label: 'Kitchen Carpentry & Quartz Top',
-    },
-    {
-      code: 'BOQ-06',
-      keywords: ['fluted', 'painting', 'plaster', 'feature wall', 'emulsion'],
-      label: 'Feature Wall & Handover Painting',
-    },
-  ];
-
   const boqByCode = new Map(boqItems.map((b) => [b.item_code.toUpperCase(), b]));
   const flaggedCodes = new Set<string>();
-
-  for (const ks of keywordSets) {
-    const boq = boqByCode.get(ks.code);
-    if (!boq) continue;
-    const hits = ks.keywords.filter((kw) => combined.includes(kw));
-    if (hits.length > 0) {
-      flaggedCodes.add(boq.item_code.toUpperCase());
-      flags.push({
-        type: 'duplicate_item',
-        severity: 'high',
-        boq_item_code: boq.item_code,
-        title: `Potential Overlap with Locked ${boq.item_code} (${ks.label})`,
-        detail: `Variation text references '${hits.join(', ')}', which overlaps locked baseline item ${boq.item_code}: "${boq.description}" (${formatMoney(Math.round(boq.unit_price_cents * boq.quantity), currency)}). Verify net-new scope before approval.`,
-      });
-    }
-  }
-
-  // Dynamic keyword overlap matching for custom user-created projects & BOQ codes
-  const STOP_WORDS = new Set([
-    'with', 'from', 'that', 'this', 'into', 'over', 'under', 'full', 'item',
-    'work', 'works', 'supply', 'install', 'installation', 'lump', 'area',
-    'unit', 'room', 'site', 'additional', 'extra', 'variation', 'order',
-  ]);
-  for (const boq of boqItems) {
-    const upperCode = boq.item_code.toUpperCase();
-    if (flaggedCodes.has(upperCode)) continue;
-    const tokens = Array.from(
-      new Set(
-        `${boq.category} ${boq.description}`
-          .toLowerCase()
-          .split(/[^a-z0-9]+/)
-          .filter((t) => t.length >= 4 && !STOP_WORDS.has(t))
-      )
-    );
-    const hits = tokens.filter((t) => combined.includes(t));
-    if (hits.length >= 2 || combined.includes(boq.item_code.toLowerCase())) {
-      flaggedCodes.add(upperCode);
-      flags.push({
-        type: 'duplicate_item',
-        severity: 'high',
-        boq_item_code: boq.item_code,
-        title: `Potential Overlap with Locked ${boq.item_code} (${boq.category})`,
-        detail: `Variation text matches locked baseline item ${boq.item_code} keywords (${hits.slice(0, 4).join(', ') || boq.item_code}). Confirm net-new scope before client approval.`,
-      });
-    }
-  }
+  flags.push(...collectPresetOverlapFlags(boqByCode, combined, currency, flaggedCodes));
+  flags.push(...collectDynamicOverlapFlags(boqItems, combined, flaggedCodes));
 
   if (
     /surcharge|urgency|express|markup|weekend|overtime|30%|40%|50%/i.test(combined) ||
@@ -359,15 +423,15 @@ export function runHeuristicScopeGuard(
 
   const hasHigh = flags.some((f) => f.severity === 'high');
   const hasMedium = flags.some((f) => f.severity === 'medium');
-  const risk_level: RiskLevel = hasHigh ? 'high' : hasMedium ? 'medium' : 'low';
-
-  const summary = promptInjectionDetected
-    ? 'Prompt-injection attempt detected and neutralized inside untrusted variation text. High risk assigned; variation remains strictly awaiting human client decision.'
-    : hasHigh
-      ? `High risk: detected ${flags.length} scope/pricing flag(s) overlapping locked BOQ baseline items. Property owner should request itemized net-new proof before approving ${formatMoney(requestedCents, currency)}.`
-      : hasMedium
-        ? `Medium risk: pricing or surcharge anomaly detected on ${formatMoney(requestedCents, currency)} variation. Review breakdown before client sign-off.`
-        : `Low risk: variation request of ${formatMoney(requestedCents, currency)} appears distinct from locked BOQ baseline items. Awaiting property owner review and decision.`;
+  const risk_level = resolveHeuristicRisk(hasHigh, hasMedium);
+  const summary = buildHeuristicSummary({
+    promptInjectionDetected,
+    hasHigh,
+    hasMedium,
+    flagCount: flags.length,
+    requestedCents,
+    currency,
+  });
 
   return {
     provider: 'BuildTrust QS Guard (Fallback)',

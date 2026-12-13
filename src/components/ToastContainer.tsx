@@ -29,12 +29,9 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
           info: 'border-sky-200 bg-white',
         };
 
-        return (
-          <div
-            key={t.id}
-            role={t.type === 'error' ? 'alert' : 'status'}
-            className={`flex items-start gap-3 rounded-xl border p-3.5 shadow-lg ring-1 ring-slate-900/5 ${borderMap[t.type]}`}
-          >
+        const itemClassName = `flex items-start gap-3 rounded-xl border p-3.5 shadow-lg ring-1 ring-slate-900/5 ${borderMap[t.type]}`;
+        const body = (
+          <>
             {iconMap[t.type]}
             <div className="min-w-0 flex-1">
               <div className="text-sm font-semibold text-slate-900">{t.title}</div>
@@ -48,7 +45,21 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
             >
               <X className="h-4 w-4" strokeWidth={1.75} />
             </button>
-          </div>
+          </>
+        );
+
+        if (t.type === 'error') {
+          return (
+            <div key={t.id} role="alert" className={itemClassName}>
+              {body}
+            </div>
+          );
+        }
+
+        return (
+          <output key={t.id} className={itemClassName}>
+            {body}
+          </output>
         );
       })}
     </div>

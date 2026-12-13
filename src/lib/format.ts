@@ -168,9 +168,11 @@ export function formatBytes(bytes: number | null | undefined): string {
 
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '—';
-  const normalized = iso.includes('T')
-    ? iso
-    : iso.replace(' ', 'T') + (iso.endsWith('Z') ? '' : 'Z');
+  let normalized = iso;
+  if (!iso.includes('T')) {
+    const suffix = iso.endsWith('Z') ? '' : 'Z';
+    normalized = `${iso.replace(' ', 'T')}${suffix}`;
+  }
   const d = new Date(normalized);
   if (Number.isNaN(d.getTime())) return iso;
   return new Intl.DateTimeFormat('en-GB', {

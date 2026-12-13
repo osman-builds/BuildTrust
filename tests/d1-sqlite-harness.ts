@@ -13,7 +13,7 @@ function normalizeParam(value: unknown): SQLInputValue {
   ) {
     return value;
   }
-  return String(value);
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
 class SqliteD1PreparedStatement {
@@ -35,21 +35,21 @@ class SqliteD1PreparedStatement {
     );
   }
 
-  async first<T = unknown>(colName?: string): Promise<T | null> {
+  first<T = unknown>(colName?: string): Promise<T | null> {
     const stmt = this.db.prepare(this.sql);
     const row = stmt.get(...this.params) as Record<string, unknown> | undefined;
-    if (!row) return null;
+    if (!row) return Promise.resolve(null);
     if (colName !== undefined) {
-      return (row[colName] as T) ?? null;
+      return Promise.resolve((row[colName] as T) ?? null);
     }
-    return { ...row } as T;
+    return Promise.resolve({ ...row } as T);
   }
 
-  async all<T = Record<string, unknown>>(): Promise<D1Result<T>> {
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>> {
     const stmt = this.db.prepare(this.sql);
     const rows = stmt.all(...this.params) as Record<string, unknown>[];
     const results = rows.map((r) => ({ ...r })) as T[];
-    return {
+    return Promise.resolve({
       results,
       success: true,
       meta: {
@@ -61,17 +61,17 @@ class SqliteD1PreparedStatement {
         changed_db: false,
         changes: 0,
       },
-    };
+    });
   }
 
-  async run<T = Record<string, unknown>>(): Promise<D1Result<T>> {
+  run<T = Record<string, unknown>>(): Promise<D1Result<T>> {
     const trimmed = this.sql.trim().toUpperCase();
     if (trimmed.startsWith('SELECT') || trimmed.startsWith('PRAGMA')) {
       return this.all<T>();
     }
     const stmt = this.db.prepare(this.sql);
     const info = stmt.run(...this.params);
-    return {
+    return Promise.resolve({
       results: [] as T[],
       success: true,
       meta: {
@@ -83,13 +83,13 @@ class SqliteD1PreparedStatement {
         changed_db: Number(info.changes ?? 0) > 0,
         changes: Number(info.changes ?? 0),
       },
-    };
+    });
   }
 
-  async raw<T = unknown[]>(): Promise<T[]> {
+  raw<T = unknown[]>(): Promise<T[]> {
     const stmt = this.db.prepare(this.sql);
     const rows = stmt.all(...this.params) as Record<string, unknown>[];
-    return rows.map((r) => Object.values(r)) as T[];
+    return Promise.resolve(rows.map((r) => Object.values(r)) as T[]);
   }
 }
 
@@ -130,13 +130,13 @@ export class SqliteD1Database {
     }
   }
 
-  async exec(query: string): Promise<D1ExecResult> {
+  exec(query: string): Promise<D1ExecResult> {
     this.sqlite.exec(query);
-    return { count: 1, duration: 0 };
+    return Promise.resolve({ count: 1, duration: 0 });
   }
 
-  async dump(): Promise<ArrayBuffer> {
-    return new ArrayBuffer(0);
+  dump(): Promise<ArrayBuffer> {
+    return Promise.resolve(new ArrayBuffer(0));
   }
 
   close(): void {

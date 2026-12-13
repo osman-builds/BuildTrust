@@ -36,6 +36,12 @@ const ROLE_FILTERS: Array<'All' | ShowcaseRole> = [
   'Independent Mediator',
 ];
 
+const ROLE_BADGE_CLASS: Record<ShowcaseRole, string> = {
+  Client: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
+  'Lead Contractor': 'bg-sky-50 text-sky-800 ring-sky-200',
+  'Independent Mediator': 'bg-amber-50 text-amber-800 ring-amber-200',
+};
+
 const ROLE_ACCESS_LABELS: Record<UserRole, { title: string; permissions: string[] }> = {
   client: {
     title: 'Client Access Scope',
@@ -275,13 +281,19 @@ export const GlobalPortfolioTab: React.FC<{
                   className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white transition hover:border-slate-300"
                 >
                   <div className="aspect-4/3 overflow-hidden bg-slate-100">
-                    <img
-                      src={site.imageUrl}
-                      alt={`${site.projectTitle} — ${site.milestoneTitle}`}
-                      loading="lazy"
+                    <button
+                      type="button"
                       onClick={() => setLightboxSite(site)}
-                      className="h-full w-full cursor-zoom-in object-cover transition duration-300 group-hover:scale-[1.03]"
-                    />
+                      aria-label={`Preview ${site.projectTitle} — ${site.milestoneTitle}`}
+                      className="block h-full w-full cursor-zoom-in border-0 bg-transparent p-0"
+                    >
+                      <img
+                        src={site.imageUrl}
+                        alt={`${site.projectTitle} — ${site.milestoneTitle}`}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                      />
+                    </button>
                   </div>
 
                   <div className="flex flex-1 flex-col justify-between p-4">
@@ -362,12 +374,7 @@ export const GlobalPortfolioTab: React.FC<{
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {filteredPeople.map((person) => {
-                const roleBadge =
-                  person.role === 'Client'
-                    ? 'bg-emerald-50 text-emerald-800 ring-emerald-200'
-                    : person.role === 'Lead Contractor'
-                    ? 'bg-sky-50 text-sky-800 ring-sky-200'
-                    : 'bg-amber-50 text-amber-800 ring-amber-200';
+                const roleBadge = ROLE_BADGE_CLASS[person.role];
                 return (
                   <article
                     key={person.id}
@@ -412,16 +419,18 @@ export const GlobalPortfolioTab: React.FC<{
 
       {/* Site Milestone Lightbox */}
       {lightboxSite && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="portfolio-lightbox-title"
-          onClick={() => setLightboxSite(null)}
-        >
-          <div
-            className="flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-y-auto rounded-2xl bg-slate-900 shadow-2xl ring-1 ring-white/15"
-            onClick={(e) => e.stopPropagation()}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close site milestone preview"
+            onClick={() => setLightboxSite(null)}
+            className="fixed inset-0 cursor-default border-0 bg-slate-950/85 p-0 backdrop-blur-sm"
+          />
+          <dialog
+            open
+            aria-modal="true"
+            aria-labelledby="portfolio-lightbox-title"
+            className="relative z-10 m-0 flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-y-auto rounded-2xl border-0 bg-slate-900 p-0 text-left text-white shadow-2xl ring-1 ring-white/15"
           >
             <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white shrink-0">
               <div className="min-w-0">
@@ -457,7 +466,7 @@ export const GlobalPortfolioTab: React.FC<{
                 {formatMoney(lightboxSite.amountCents, lightboxSite.currency)}
               </span>
             </div>
-          </div>
+          </dialog>
         </div>
       )}
     </div>

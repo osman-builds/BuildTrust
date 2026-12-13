@@ -450,6 +450,89 @@ export const App: React.FC = () => {
   const pendingVos =
     bundle?.variation_orders.filter((v) => v.status === 'awaiting_client').length ?? 0;
 
+  let workspaceContent: React.ReactNode;
+  if (activeTab === 'portfolio') {
+    workspaceContent = <GlobalPortfolioTab userRole={user.role} onSelectRole={handleDemoLogin} />;
+  } else if (loadingProject && !bundle) {
+    workspaceContent = <WorkspaceSkeleton />;
+  } else if (!bundle) {
+    workspaceContent = (
+      <div className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+          <Building2 className="h-6 w-6" strokeWidth={1.75} />
+        </div>
+        <h2 className="mt-4 text-lg font-bold text-slate-900">
+          {projectError || `Welcome to BuildTrust, ${user.name}`}
+        </h2>
+        <p className="mt-2 text-xs leading-relaxed text-slate-600">
+          Create your first renovation project to organize milestones, track site progress, and
+          manage payments in your preferred currency — or explore a live sample residence.
+        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => setCreateModalOpen(true)}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2} />
+            Create Renovation Project
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleSwitchPersona('amina.hassan@buildtrust.io')}
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
+            <Sparkles className="h-4 w-4 text-amber-500" strokeWidth={1.75} />
+            Explore Demo Project (Amina Hassan)
+          </button>
+        </div>
+      </div>
+    );
+  } else {
+    workspaceContent = (
+      <>
+        {activeTab === 'overview' && <OverviewTab bundle={bundle} onNavigate={setActiveTab} />}
+        {activeTab === 'milestones' && (
+          <MilestonesTab
+            bundle={bundle}
+            userRole={effectiveRole}
+            onRefresh={() => loadActiveProject(bundle.project.id)}
+            onJumpToEvidence={handleJumpToEvidence}
+            onNotify={notify}
+          />
+        )}
+        {activeTab === 'evidence' && (
+          <EvidenceVaultTab
+            bundle={bundle}
+            userId={user.id}
+            userRole={effectiveRole}
+            initialMilestoneId={evidenceFocusMilestoneId}
+            autoFocusCamera={autoFocusCamera}
+            onCameraFocused={() => setAutoFocusCamera(false)}
+            effectiveOnline={effectiveOnline}
+            simulatedOffline={simulatedOffline}
+            onToggleSimulatedOffline={handleToggleSimulatedOffline}
+            queuedItems={queuedItems}
+            isSyncing={isSyncing}
+            onRefreshQueue={() => refreshQueue(user.id)}
+            onTriggerSync={triggerSync}
+            onRefreshProject={() => loadActiveProject(bundle.project.id)}
+            onNotify={notify}
+          />
+        )}
+        {activeTab === 'scope-guard' && (
+          <ScopeGuardTab
+            bundle={bundle}
+            userRole={effectiveRole}
+            onRefresh={() => loadActiveProject(bundle.project.id)}
+            onNotify={notify}
+          />
+        )}
+        {activeTab === 'ledger' && <LedgerAuditTab bundle={bundle} />}
+      </>
+    );
+  }
+
   return (
     <>
       <AppShell
@@ -473,85 +556,7 @@ export const App: React.FC = () => {
         onQuickCameraCapture={handleQuickCameraCapture}
         badges={{ milestonesAttention, pendingVos }}
       >
-        {activeTab === 'portfolio' ? (
-          <GlobalPortfolioTab userRole={user.role} onSelectRole={handleDemoLogin} />
-        ) : loadingProject && !bundle ? (
-          <WorkspaceSkeleton />
-        ) : !bundle ? (
-          <div className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
-              <Building2 className="h-6 w-6" strokeWidth={1.75} />
-            </div>
-            <h2 className="mt-4 text-lg font-bold text-slate-900">
-              {projectError || `Welcome to BuildTrust, ${user.name}`}
-            </h2>
-            <p className="mt-2 text-xs leading-relaxed text-slate-600">
-              Create your first renovation project to organize milestones, track site progress, and
-              manage payments in your preferred currency — or explore a live sample residence.
-            </p>
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={() => setCreateModalOpen(true)}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700"
-              >
-                <Plus className="h-4 w-4" strokeWidth={2} />
-                Create Renovation Project
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleSwitchPersona('amina.hassan@buildtrust.io')}
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
-              >
-                <Sparkles className="h-4 w-4 text-amber-500" strokeWidth={1.75} />
-                Explore Demo Project (Amina Hassan)
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            {activeTab === 'overview' && (
-              <OverviewTab bundle={bundle} onNavigate={setActiveTab} />
-            )}
-            {activeTab === 'milestones' && (
-              <MilestonesTab
-                bundle={bundle}
-                userRole={effectiveRole}
-                onRefresh={() => loadActiveProject(bundle.project.id)}
-                onJumpToEvidence={handleJumpToEvidence}
-                onNotify={notify}
-              />
-            )}
-            {activeTab === 'evidence' && (
-              <EvidenceVaultTab
-                bundle={bundle}
-                userId={user.id}
-                userRole={effectiveRole}
-                initialMilestoneId={evidenceFocusMilestoneId}
-                autoFocusCamera={autoFocusCamera}
-                onCameraFocused={() => setAutoFocusCamera(false)}
-                effectiveOnline={effectiveOnline}
-                simulatedOffline={simulatedOffline}
-                onToggleSimulatedOffline={handleToggleSimulatedOffline}
-                queuedItems={queuedItems}
-                isSyncing={isSyncing}
-                onRefreshQueue={() => refreshQueue(user.id)}
-                onTriggerSync={triggerSync}
-                onRefreshProject={() => loadActiveProject(bundle.project.id)}
-                onNotify={notify}
-              />
-            )}
-            {activeTab === 'scope-guard' && (
-              <ScopeGuardTab
-                bundle={bundle}
-                userRole={effectiveRole}
-                onRefresh={() => loadActiveProject(bundle.project.id)}
-                onNotify={notify}
-              />
-            )}
-            {activeTab === 'ledger' && <LedgerAuditTab bundle={bundle} />}
-          </>
-        )}
+        {workspaceContent}
       </AppShell>
 
       <CreateProjectModal
