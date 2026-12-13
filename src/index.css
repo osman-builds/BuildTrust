@@ -1,0 +1,306 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #09090b;
+    color: #f4f4f5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  html[data-text-scale="large"] {
+    font-size: 112%;
+  }
+
+  html[data-text-scale="xlarge"] {
+    font-size: 125%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: #09090b;
+    color: #f4f4f5;
+    overflow-x: hidden;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid #10b981;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================================
+   Dark Mode System (.dark on <html>) — Executive Slate-950 Palette
+   ========================================================================= */
+html.dark,
+html.dark body {
+  background-color: #09090b;
+  color: #f4f4f5;
+}
+
+html.dark .bg-\[\#F8FAFC\],
+html.dark .bg-\[\#F8F9FA\],
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/80 {
+  background-color: #09090b !important;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90 {
+  background-color: #18181b !important;
+}
+
+html.dark .bg-slate-100 {
+  background-color: #1e293b !important;
+}
+
+html.dark .bg-slate-200,
+html.dark .bg-slate-200\/80,
+html.dark .bg-slate-200\/70 {
+  background-color: #1e293b !important;
+}
+
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-200\/90,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/70,
+html.dark .border-slate-300 {
+  border-color: #1e293b !important;
+}
+
+html.dark .divide-slate-100 > :not(:last-child),
+html.dark .divide-slate-200\/60 > :not(:last-child) {
+  border-color: #1e293b !important;
+}
+
+html.dark .ring-slate-200,
+html.dark .ring-slate-200\/80,
+html.dark .ring-slate-200\/70 {
+  --tw-ring-color: #334155 !important;
+}
+
+html.dark .text-slate-900 {
+  color: #f8fafc !important;
+}
+
+html.dark .text-slate-800 {
+  color: #e2e8f0 !important;
+}
+
+html.dark .text-slate-700 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-600 {
+  color: #94a3b8 !important;
+}
+
+html.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #020617 !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-50\/40 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/70,
+html.dark .bg-amber-50\/60,
+html.dark .bg-amber-50\/50,
+html.dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+}
+
+html.dark .bg-red-50,
+html.dark .bg-red-50\/70,
+html.dark .bg-red-50\/60 {
+  background-color: rgba(239, 68, 68, 0.16) !important;
+}
+
+html.dark .bg-sky-50 {
+  background-color: rgba(14, 165, 233, 0.16) !important;
+}
+
+html.dark .bg-indigo-50 {
+  background-color: rgba(99, 102, 241, 0.16) !important;
+}
+
+html.dark .text-emerald-900,
+html.dark .text-emerald-800,
+html.dark .text-emerald-700 {
+  color: #6ee7b7 !important;
+}
+
+html.dark .text-amber-900,
+html.dark .text-amber-800,
+html.dark .text-amber-700 {
+  color: #fcd34d !important;
+}
+
+html.dark .text-red-800,
+html.dark .text-red-700,
+html.dark .text-red-600 {
+  color: #fca5a5 !important;
+}
+
+html.dark .text-sky-800,
+html.dark .text-sky-700 {
+  color: #7dd3fc !important;
+}
+
+html.dark .text-indigo-800 {
+  color: #a5b4fc !important;
+}
+
+html.dark .from-amber-50,
+html.dark .from-emerald-50\/80,
+html.dark .from-slate-50 {
+  --tw-gradient-from: #0f172a !important;
+  --tw-gradient-via: #0f172a !important;
+  --tw-gradient-to: #0b1220 !important;
+}
+
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-100:hover {
+  background-color: #1e293b !important;
+}
+
+/* =========================================================================
+   High Contrast Mode (.high-contrast on <html>)
+   ========================================================================= */
+html.high-contrast {
+  filter: contrast(1.14);
+}
+
+html.high-contrast button,
+html.high-contrast input,
+html.high-contrast select,
+html.high-contrast textarea,
+html.high-contrast article,
+html.high-contrast section {
+  border-width: 1.5px;
+}
+
+/* =========================================================================
+   3D Splash Stage Animations & Reduce Motion Respect
+   ========================================================================= */
+.bt-stage-3d {
+  perspective: 1200px;
+}
+
+.bt-preserve-3d {
+  transform-style: preserve-3d;
+}
+
+@keyframes bt-float-slow {
+  0%,
+  100% {
+    transform: translateY(0px) rotateX(6deg) rotateY(-8deg);
+  }
+  50% {
+    transform: translateY(-10px) rotateX(2deg) rotateY(-3deg);
+  }
+}
+
+@keyframes bt-orbit-spin {
+  0% {
+    transform: rotateX(72deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(72deg) rotateZ(360deg);
+  }
+}
+
+@keyframes bt-orbit-spin-rev {
+  0% {
+    transform: rotateX(68deg) rotateY(22deg) rotateZ(360deg);
+  }
+  100% {
+    transform: rotateX(68deg) rotateY(22deg) rotateZ(0deg);
+  }
+}
+
+.bt-animate-float {
+  animation: bt-float-slow 7s ease-in-out infinite;
+}
+
+.bt-orbit-ring {
+  animation: bt-orbit-spin 22s linear infinite;
+}
+
+.bt-orbit-ring-rev {
+  animation: bt-orbit-spin-rev 28s linear infinite;
+}
+
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-animate-float,
+  .bt-orbit-ring,
+  .bt-orbit-ring-rev {
+    animation: none !important;
+  }
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+html.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Safe area padding for installable mobile PWA bottom nav */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}

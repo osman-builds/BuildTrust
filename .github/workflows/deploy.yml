@@ -1,0 +1,137 @@
+name: BuildTrust Production CD
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  pre-deploy-gates:
+    name: Pre-Deploy Security, TDD & E2E Gates
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Typecheck (Frontend + Worker)
+        run: npm run typecheck
+
+      - name: Dependency Security Audit (High / Critical)
+        run: npm audit --audit-level=high
+
+      - name: Secret & .gitignore Hygiene Gate
+        run: |
+          set -euo pipefail
+          if git ls-files | grep -E '(^|/)(\.env(\..+)?|\.dev\.vars(\..+)?)$' | grep -vE '(^|/)\.env\.example$'; then
+            echo "ERROR: Local env/secret file tracked in git!" >&2
+            exit 1
+          fi
+          if grep -rnE "BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY" src worker migrations public index.html wrangler.jsonc; then
+            echo "ERROR: Private key material detected in repository!" >&2
+            exit 1
+          fi
+          if grep -rnE "dev-buildtrust-|replace-with-" wrangler.jsonc src public index.html; then
+            echo "ERROR: Placeholder or dev-only secret detected in production config/client!" >&2
+            exit 1
+          fi
+
+      - name: Run Vitest TDD, Security & Regression Suite
+        run: npm test
+
+      - name: Build Production Frontend & PWA Assets
+        run: npm run build
+
+      - name: Verify Cloudflare Worker Bundle (Dry-Run)
+        run: ./node_modules/.bin/wrangler deploy --dry-run --outdir dist/worker-bundle
+
+      - name: Install Playwright Chromium & Run E2E Suite
+        run: |
+          ./node_modules/.bin/playwright install --with-deps chromium
+          ./node_modules/.bin/wrangler d1 migrations apply buildtrust-db --local
+          npm run test:e2e
+
+  deploy-production:
+    name: Migrate D1, Deploy Cloudflare Workers & Smoke Verify
+    needs: pre-deploy-gates
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://buildtrust.mysubshield.me
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Verify Cloudflare Deployment Secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ERROR: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets are required for CD." >&2
+            exit 1
+          fi
+
+      - name: Apply Remote D1 Migrations (buildtrust-db)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: ./node_modules/.bin/wrangler d1 migrations apply buildtrust-db --remote
+
+      - name: Build & Deploy to Cloudflare Workers (buildtrust.mysubshield.me)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npm run build
+          ./node_modules/.bin/wrangler deploy
+
+      - name: Post-Deploy Production Health & Security Header Smoke Verification
+        run: |
+          set -euo pipefail
+          BASE="https://buildtrust.mysubshield.me"
+
+          echo "1) Checking /api/v1/health..."
+          HEALTH=$(curl --proto '=https' --tlsv1.2 -fsS "$BASE/api/v1/health")
+          echo "$HEALTH"
+          echo "$HEALTH" | grep -q '"status":"ok"'
+
+          echo "2) Checking root / HTTP 200 & mandatory security headers..."
+          HEADERS=$(curl --proto '=https' --tlsv1.2 -fsSI "$BASE/")
+          echo "$HEADERS"
+          for hdr in "content-security-policy:" "strict-transport-security:" "x-content-type-options: nosniff" "x-frame-options: DENY" "referrer-policy:"; do
+            if ! echo "$HEADERS" | grep -iq "$hdr"; then
+              echo "ERROR: Missing production security header: $hdr" >&2
+              exit 1
+            fi
+          done
+
+          echo "3) Checking /docs/api & /manifest.webmanifest..."
+          curl --proto '=https' --tlsv1.2 -fsS -o /dev/null "$BASE/docs/api"
+          curl --proto '=https' --tlsv1.2 -fsS -o /dev/null "$BASE/manifest.webmanifest"
+
+          echo "Post-deploy production verification PASSED cleanly!"

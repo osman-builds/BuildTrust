@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#17253D"/>
+      <stop offset="55%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#090F1D"/>
+    </linearGradient>
+    <linearGradient id="emeraldGrad" x1="140" y1="92" x2="372" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="50%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="shieldGlass" x1="256" y1="96" x2="256" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.98"/>
+    </linearGradient>
+    <clipPath id="rounded">
+      <rect width="512" height="512" rx="112"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#rounded)">
+    <!-- Deep Slate Navy Base -->
+    <rect width="512" height="512" fill="url(#bg)"/>
+
+    <!-- Subtle Architectural Blueprint Grid -->
+    <g stroke="#334155" stroke-opacity="0.28" stroke-width="1.5">
+      <line x1="96" y1="0" x2="96" y2="512"/>
+      <line x1="176" y1="0" x2="176" y2="512"/>
+      <line x1="256" y1="0" x2="256" y2="512"/>
+      <line x1="336" y1="0" x2="336" y2="512"/>
+      <line x1="416" y1="0" x2="416" y2="512"/>
+      <line x1="0" y1="96" x2="512" y2="96"/>
+      <line x1="0" y1="176" x2="512" y2="176"/>
+      <line x1="0" y1="256" x2="512" y2="256"/>
+      <line x1="0" y1="336" x2="512" y2="336"/>
+      <line x1="0" y1="416" x2="512" y2="416"/>
+    </g>
+
+    <!-- Corner Blueprint Registration Ticks -->
+    <g stroke="#10B981" stroke-opacity="0.4" stroke-width="2.5" stroke-linecap="round">
+      <path d="M52 72 V52 H72"/>
+      <path d="M460 72 V52 H440"/>
+      <path d="M52 440 V460 H72"/>
+      <path d="M460 440 V460 H440"/>
+    </g>
+
+    <!-- Outer Geometric Shield -->
+    <path d="M256 76 L396 128 V246 C396 336 337 402 256 436 C175 402 116 336 116 246 V128 L256 76 Z"
+          fill="url(#shieldGlass)" stroke="url(#emeraldGrad)" stroke-width="14" stroke-linejoin="round"/>
+
+    <!-- Inner Crisp White Architectural Frame -->
+    <path d="M256 106 L368 148 V244 C368 317 320 371 256 401 C192 371 144 317 144 244 V148 L256 106 Z"
+          fill="none" stroke="#F8FAFC" stroke-opacity="0.18" stroke-width="2.5" stroke-linejoin="round"/>
+
+    <!-- Architectural Roof / Structural Elevation Lines (Crisp White) -->
+    <path d="M180 232 L256 168 L332 232"
+          stroke="#FFFFFF" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M202 222 V312 H310 V222"
+          stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Blueprint Structural Datum Line -->
+    <line x1="168" y1="312" x2="344" y2="312"
+          stroke="#94A3B8" stroke-opacity="0.55" stroke-width="5" stroke-linecap="round"/>
+
+    <!-- Verified Escrow Checkmark in Architectural Emerald -->
+    <path d="M222 262 L247 287 L298 232"
+          stroke="url(#emeraldGrad)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
