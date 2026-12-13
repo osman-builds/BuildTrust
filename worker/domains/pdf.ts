@@ -228,7 +228,6 @@ export async function generateMilestoneCertificatePdf(
       font: fontRegular,
       color: slateMuted,
     });
-    y -= 20;
   } else {
     for (const ev of input.evidenceFiles.slice(0, 8)) {
       page.drawText(

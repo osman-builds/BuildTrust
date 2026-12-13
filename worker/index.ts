@@ -445,7 +445,7 @@ export function createApp() {
   );
 
   // RBAC-protected Global Directory & Portfolio access scope
-  app.get('/api/v1/directory/global', requireAuth, async (c) => {
+  app.get('/api/v1/directory/global', requireAuth, (c) => {
     const user = c.get('user')!;
     const permissions = getRolePermissions(user.role);
     return c.json({

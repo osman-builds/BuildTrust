@@ -251,7 +251,7 @@ export const GlobalProjectMap: React.FC<GlobalProjectMapProps> = ({
         })}
       </div>
 
-      <div className={`grid gap-5 ${compact ? 'lg:grid-cols-12' : 'lg:grid-cols-12'}`}>
+      <div className={`grid gap-5 lg:grid-cols-12 ${compact ? 'items-start' : ''}`}>
         {/* Interactive World Map Canvas */}
         <div className="lg:col-span-7 relative overflow-hidden rounded-xl border border-slate-200/80 bg-[#0B1120] p-3">
           <div className="relative aspect-[16/9] w-full">
