@@ -430,22 +430,28 @@ export const api = {
 
   async demoLogin(
     role: UserRole,
-    hubId?: string
-  ): Promise<AuthSession & { active_project_id?: number }> {
+    hubId?: string,
+    projectId?: number
+  ): Promise<AuthSession & { active_project_id?: number; hub_id?: string }> {
     await clearApiCache();
+    const payload: Record<string, unknown> = { role };
+    if (hubId) payload.hubId = hubId;
+    if (projectId) payload.projectId = projectId;
     const res = await apiRequest<Record<string, unknown>>('/api/v1/auth/demo', {
       method: 'POST',
-      body: hubId ? { role, hubId } : { role },
+      body: payload,
       skipCsrf: true,
     });
     const token = String(res.csrf_token ?? res.csrfToken ?? '');
     setCsrfToken(token || null);
     const activeProjectId =
       typeof res.active_project_id === 'number' ? res.active_project_id : undefined;
+    const resolvedHubId = typeof res.hub_id === 'string' ? res.hub_id : undefined;
     return {
       user: sanitizeUser((res.user ?? {}) as Record<string, unknown>),
       csrf_token: token,
       active_project_id: activeProjectId,
+      hub_id: resolvedHubId,
     };
   },
 

@@ -24,7 +24,10 @@ import {
   MilestoneTransitionError,
   transitionMilestone,
 } from './domains/milestones';
-import { ensureHubProjectInDb } from './domains/hubProjects';
+import {
+  ensureHubProjectAndPersonaInDb,
+  getHubIdByProjectCode,
+} from './domains/hubProjects';
 import { recordSecurityIncident } from './domains/incidentResponse';
 import {
   MOCKPAY_MAX_BODY_BYTES,
@@ -670,29 +673,28 @@ export function createApp() {
         return c.json({ error: 'Invalid JSON body', code: 'BAD_REQUEST' }, 400);
       }
 
-      const role = typeof body.role === 'string' ? body.role.trim() : '';
-      const roleEmailMap: Record<string, string> = {
-        client: 'amina.hassan@buildtrust.io',
-        contractor: 'abdi.farah@buildtrust.io',
-        mediator: 'david.ochieng@buildtrust.io',
-      };
-      const targetEmail = roleEmailMap[role];
-      if (!targetEmail) {
+      const roleRaw = typeof body.role === 'string' ? body.role.trim() : '';
+      if (roleRaw !== 'client' && roleRaw !== 'contractor' && roleRaw !== 'mediator') {
         return c.json({ error: 'Invalid preview role', code: 'VALIDATION_ERROR' }, 422);
       }
+      const role: UserRole = roleRaw;
 
-      const userRow = await c.env.DB.prepare(
-        'SELECT id, name, email, role, avatar_url FROM users WHERE email = ?'
-      )
-        .bind(targetEmail)
-        .first<AuthUser>();
+      let hubId = typeof body.hubId === 'string' ? body.hubId.trim().toLowerCase() : undefined;
+      if (!hubId && typeof body.projectId === 'number' && Number.isInteger(body.projectId) && body.projectId > 0) {
+        const proj = await c.env.DB.prepare('SELECT code FROM projects WHERE id = ?')
+          .bind(body.projectId)
+          .first<{ code: string }>();
+        if (proj) {
+          hubId = getHubIdByProjectCode(proj.code);
+        }
+      }
+
+      const { projectId: activeProjectId, hubId: resolvedHubId, user: userRow } =
+        await ensureHubProjectAndPersonaInDb(c.env.DB, hubId, role);
 
       if (!userRow) {
         return c.json({ error: 'Preview persona not available', code: 'NOT_FOUND' }, 404);
       }
-
-      const hubId = typeof body.hubId === 'string' ? body.hubId.trim().toLowerCase() : undefined;
-      const activeProjectId = await ensureHubProjectInDb(c.env.DB, hubId);
 
       const { sessionSecret } = getSecrets(c.env);
       const { token, csrfToken } = await createSessionForUser(userRow, sessionSecret);
@@ -706,6 +708,7 @@ export function createApp() {
         csrf_token: csrfToken,
         permissions: getRolePermissions(userRow.role),
         active_project_id: activeProjectId,
+        hub_id: resolvedHubId,
       });
     }
   );

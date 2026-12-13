@@ -493,7 +493,9 @@ export const MilestonesTab: React.FC<MilestonesTabProps> = ({
                     </button>
                   ) : (
                     <span className="text-xs text-slate-500">
-                      Awaiting Eng. David Ochieng, MRICS
+                      Awaiting{' '}
+                      {bundle.members.find((member) => member.role === 'mediator')?.name ??
+                        'Independent Mediator'}
                     </span>
                   )}
                 </div>

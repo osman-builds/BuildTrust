@@ -12,11 +12,12 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { GLOBAL_HUB_PROJECTS } from './GlobalProjectMap';
 import type { UserRole } from '../types';
 
 interface LandingAuthProps {
   onLogin: (email: string, password: string) => Promise<void>;
-  onDemoLogin: (role: UserRole) => Promise<void>;
+  onDemoLogin: (role: UserRole, hubId?: string) => Promise<void>;
   onRegister: (params: {
     name: string;
     email: string;
@@ -26,39 +27,11 @@ interface LandingAuthProps {
   onBackToSplash?: () => void;
 }
 
-const PREVIEW_ROLES: Array<{
-  name: string;
-  roleLabel: string;
-  role: UserRole;
-  email: string;
-  avatar: string;
-  pillClass: string;
-}> = [
-  {
-    name: 'Amina Hassan',
-    roleLabel: 'Client',
-    role: 'client',
-    email: 'amina.hassan@buildtrust.io',
-    avatar: '/images/avatar-client.jpg',
-    pillClass: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-  },
-  {
-    name: 'Abdi Farah',
-    roleLabel: 'Contractor',
-    role: 'contractor',
-    email: 'abdi.farah@buildtrust.io',
-    avatar: '/images/avatar-contractor.jpg',
-    pillClass: 'bg-sky-50 text-sky-700 ring-sky-200',
-  },
-  {
-    name: 'Eng. David Ochieng, MRICS',
-    roleLabel: 'Mediator',
-    role: 'mediator',
-    email: 'david.ochieng@buildtrust.io',
-    avatar: '/images/avatar-mediator.jpg',
-    pillClass: 'bg-amber-50 text-amber-700 ring-amber-200',
-  },
-];
+const ROLE_PILL_STYLE: Record<UserRole, { label: string; pillClass: string }> = {
+  client: { label: 'Client', pillClass: 'bg-emerald-50 text-emerald-700 ring-emerald-200' },
+  contractor: { label: 'Contractor', pillClass: 'bg-sky-50 text-sky-700 ring-sky-200' },
+  mediator: { label: 'Mediator', pillClass: 'bg-amber-50 text-amber-700 ring-amber-200' },
+};
 
 const CLIENT_HIGHLIGHTS = [
   {
@@ -90,9 +63,13 @@ export const LandingAuth: React.FC<LandingAuthProps> = ({
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<UserRole>('client');
+  const [selectedHubId, setSelectedHubId] = useState<string>('zurich');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const selectedHub =
+    GLOBAL_HUB_PROJECTS.find((h) => h.id === selectedHubId) ?? GLOBAL_HUB_PROJECTS[0];
 
   const switchMode = (nextMode: 'signin' | 'register') => {
     setMode(nextMode);
@@ -125,11 +102,12 @@ export const LandingAuth: React.FC<LandingAuthProps> = ({
     }
   };
 
-  const handleQuickPreview = async (personaRole: UserRole, personaEmail: string) => {
+  const handleQuickPreview = async (personaRole: UserRole, hubId: string) => {
     setError(null);
-    setLoading(personaEmail);
+    const key = `${hubId}-${personaRole}`;
+    setLoading(key);
     try {
-      await onDemoLogin(personaRole);
+      await onDemoLogin(personaRole, hubId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Quick preview sign-in failed.');
     } finally {
@@ -365,30 +343,55 @@ export const LandingAuth: React.FC<LandingAuthProps> = ({
             </p>
           </div>
 
-          {/* Clean Minimal Quick Preview Role Switcher */}
+          {/* Global Hub Quick Preview — Pick Any City & Person In Charge */}
           <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between mb-2.5">
               <div>
-                <h3 className="text-xs font-bold text-slate-900">Quick Preview</h3>
+                <h3 className="text-xs font-bold text-slate-900">Global Hub Preview</h3>
                 <p className="text-[11px] text-slate-500">
-                  Preview as Client, Contractor, or Mediator
+                  Choose any city hub and open as its Client, Contractor, or Mediator
                 </p>
               </div>
+              <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                {selectedHub.currency}
+              </span>
+            </div>
+
+            <div className="mb-3 flex flex-wrap gap-1">
+              {GLOBAL_HUB_PROJECTS.map((hub) => {
+                const active = hub.id === selectedHub.id;
+                return (
+                  <button
+                    key={hub.id}
+                    type="button"
+                    onClick={() => setSelectedHubId(hub.id)}
+                    className={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+                      active
+                        ? 'border-emerald-500 bg-emerald-600 text-white'
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-emerald-500/50 hover:text-slate-900'
+                    }`}
+                  >
+                    {hub.city}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="space-y-2">
-              {PREVIEW_ROLES.map((persona) => {
-                const isBusy = loading === persona.email;
+              {selectedHub.peopleInCharge.map((persona) => {
+                const key = `${selectedHub.id}-${persona.role}`;
+                const isBusy = loading === key;
+                const pill = ROLE_PILL_STYLE[persona.role];
                 return (
                   <button
-                    key={persona.email}
+                    key={key}
                     type="button"
                     disabled={loading !== null}
-                    onClick={() => handleQuickPreview(persona.role, persona.email)}
+                    onClick={() => handleQuickPreview(persona.role, selectedHub.id)}
                     className="group flex w-full items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-left transition hover:border-emerald-300 hover:bg-emerald-50/40 disabled:opacity-60"
                   >
                     <img
-                      src={persona.avatar}
+                      src={persona.avatarUrl}
                       alt={persona.name}
                       className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-white shadow-xs"
                     />
@@ -397,9 +400,9 @@ export const LandingAuth: React.FC<LandingAuthProps> = ({
                         {persona.name}
                       </span>
                       <span
-                        className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${persona.pillClass}`}
+                        className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${pill.pillClass}`}
                       >
-                        {persona.roleLabel}
+                        {pill.label}
                       </span>
                     </div>
                     <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-slate-500 ring-1 ring-slate-200 transition group-hover:bg-emerald-600 group-hover:text-white group-hover:ring-emerald-600">

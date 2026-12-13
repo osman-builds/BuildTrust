@@ -157,8 +157,12 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
       .getByRole('button', { name: 'Close accessibility and display settings' })
       .click();
 
-    // 4. Enter Platform -> Luxury LandingAuth (zero dev/security jargon)
+    // 4. Enter Platform -> Luxury LandingAuth (Global Hub Preview defaults to Zurich, zero dev jargon)
     await page.getByRole('button', { name: /Enter Platform/i }).click();
+    await expect(page.getByText('Lukas Meier')).toBeVisible();
+    await expect(page.getByText('Jonas Keller')).toBeVisible();
+    await expect(page.getByText('Clara Weber')).toBeVisible();
+    await page.getByRole('button', { name: 'Nairobi', exact: true }).click();
     await expect(page.getByText('Amina Hassan')).toBeVisible();
     await expect(page.getByText('Abdi Farah')).toBeVisible();
     await expect(page.getByText('Eng. David Ochieng, MRICS')).toBeVisible();
@@ -249,6 +253,18 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
 
     await page.goto('/', { waitUntil: 'networkidle' });
     await enterPlatformIfSplash(page);
+    // Verify Zurich hub opens with Zurich's own People In Charge in the account menu
+    await page.getByRole('button', { name: /Lukas Meier/i }).click();
+    await expect(page.locator('main').getByText('BT-2026-ZH01').first()).toBeVisible();
+    await page.getByRole('button', { name: /Account menu for Lukas Meier/i }).click();
+    await expect(page.getByRole('menu').getByText('Jonas Keller')).toBeVisible();
+    await expect(page.getByRole('menu').getByText('Clara Weber')).toBeVisible();
+    await expect(page.getByRole('menu').getByText('Amina Hassan')).toHaveCount(0);
+    await page.getByRole('menuitem', { name: /Sign Out/i }).click();
+    await enterPlatformIfSplash(page);
+
+    // Switch hub preview to Nairobi and verify full flagship escrow journey
+    await page.getByRole('button', { name: 'Nairobi', exact: true }).click();
     await page.getByRole('button', { name: /Amina Hassan/i }).click();
 
     // Overview dashboard loads with BT-2026-01 & Escrow Balanced
@@ -366,6 +382,7 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
 
     await page.goto('/', { waitUntil: 'networkidle' });
     await enterPlatformIfSplash(page);
+    await page.getByRole('button', { name: 'Nairobi', exact: true }).click();
     await page.getByRole('button', { name: /Abdi Farah/i }).click();
     await expect(page.locator('main').getByText('BT-2026-01').first()).toBeVisible();
 
@@ -431,6 +448,7 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
 
     await page.goto('/', { waitUntil: 'networkidle' });
     await enterPlatformIfSplash(page);
+    await page.getByRole('button', { name: 'Nairobi', exact: true }).click();
     await page.getByRole('button', { name: /Eng\. David Ochieng/i }).click();
     await expect(page.locator('main').getByText('BT-2026-01').first()).toBeVisible();
 

@@ -1,5 +1,12 @@
 import { ensureProjectEscrowAccounts, postEscrowEntry, writeAuditLog } from './escrow';
-import type { SupportedCurrency } from '../types';
+import type { AuthUser, SupportedCurrency, UserRole } from '../types';
+
+export interface HubPersonaSpec {
+  name: string;
+  email: string;
+  role: UserRole;
+  avatarUrl: string;
+}
 
 export interface HubProjectPreset {
   id: string;
@@ -9,6 +16,7 @@ export interface HubProjectPreset {
   siteAddress: string;
   currency: SupportedCurrency;
   coverImageUrl: string;
+  personas: Record<UserRole, HubPersonaSpec>;
   milestones: Array<{
     sequenceNo: number;
     title: string;
@@ -42,6 +50,11 @@ export const HUB_PROJECT_PRESETS: Record<string, HubProjectPreset> = {
     siteAddress: 'Site Ref: Seefeldstrasse 118, Zurich',
     currency: 'CHF',
     coverImageUrl: '/images/sites/site-02.jpg',
+    personas: {
+      client: { name: 'Lukas Meier', email: 'lukas.meier@buildtrust.io', role: 'client', avatarUrl: '/images/avatars/char-04.jpg' },
+      contractor: { name: 'Jonas Keller', email: 'jonas.keller@buildtrust.io', role: 'contractor', avatarUrl: '/images/avatars/char-05.jpg' },
+      mediator: { name: 'Clara Weber', email: 'clara.weber@buildtrust.io', role: 'mediator', avatarUrl: '/images/avatars/char-06.jpg' },
+    },
     milestones: [
       {
         sequenceNo: 1,
@@ -100,6 +113,11 @@ export const HUB_PROJECT_PRESETS: Record<string, HubProjectPreset> = {
     siteAddress: 'Site Ref: Kensington Park Gardens, London',
     currency: 'GBP',
     coverImageUrl: '/images/sites/site-03.jpg',
+    personas: {
+      client: { name: 'Charlotte Davies', email: 'charlotte.davies@buildtrust.io', role: 'client', avatarUrl: '/images/avatars/char-07.jpg' },
+      contractor: { name: 'Oliver Brooks', email: 'oliver.brooks@buildtrust.io', role: 'contractor', avatarUrl: '/images/avatars/char-08.jpg' },
+      mediator: { name: 'Eleanor Grant', email: 'eleanor.grant@buildtrust.io', role: 'mediator', avatarUrl: '/images/avatars/char-09.jpg' },
+    },
     milestones: [
       {
         sequenceNo: 1,
@@ -158,6 +176,11 @@ export const HUB_PROJECT_PRESETS: Record<string, HubProjectPreset> = {
     siteAddress: 'Site Ref: Rue des Francs-Bourgeois, Paris',
     currency: 'EUR',
     coverImageUrl: '/images/sites/site-04.jpg',
+    personas: {
+      client: { name: 'Camille Laurent', email: 'camille.laurent@buildtrust.io', role: 'client', avatarUrl: '/images/avatars/char-10.jpg' },
+      contractor: { name: 'Antoine Moreau', email: 'antoine.moreau@buildtrust.io', role: 'contractor', avatarUrl: '/images/avatars/char-11.jpg' },
+      mediator: { name: 'Sophie Bernard', email: 'sophie.bernard@buildtrust.io', role: 'mediator', avatarUrl: '/images/avatars/char-12.jpg' },
+    },
     milestones: [
       {
         sequenceNo: 1,
@@ -216,6 +239,11 @@ export const HUB_PROJECT_PRESETS: Record<string, HubProjectPreset> = {
     siteAddress: 'Site Ref: Prechistenka District, Moscow',
     currency: 'EUR',
     coverImageUrl: '/images/sites/site-15.jpg',
+    personas: {
+      client: { name: 'Elena Sokolova', email: 'elena.sokolova@buildtrust.io', role: 'client', avatarUrl: '/images/avatars/char-22.jpg' },
+      contractor: { name: 'Dmitry Volkov', email: 'dmitry.volkov@buildtrust.io', role: 'contractor', avatarUrl: '/images/avatars/char-23.jpg' },
+      mediator: { name: 'Sergei Petrov', email: 'sergei.petrov@buildtrust.io', role: 'mediator', avatarUrl: '/images/avatars/char-24.jpg' },
+    },
     milestones: [
       {
         sequenceNo: 1,
@@ -274,6 +302,11 @@ export const HUB_PROJECT_PRESETS: Record<string, HubProjectPreset> = {
     siteAddress: "Site Ref: West Nanjing Road, Jing'an, Shanghai",
     currency: 'USD',
     coverImageUrl: '/images/sites/site-12.jpg',
+    personas: {
+      client: { name: 'Mei-Ling Chen', email: 'meiling.chen@buildtrust.io', role: 'client', avatarUrl: '/images/avatars/char-13.jpg' },
+      contractor: { name: 'Wei Zhang', email: 'wei.zhang@buildtrust.io', role: 'contractor', avatarUrl: '/images/avatars/char-14.jpg' },
+      mediator: { name: 'Hao Lin', email: 'hao.lin@buildtrust.io', role: 'mediator', avatarUrl: '/images/avatars/char-15.jpg' },
+    },
     milestones: [
       {
         sequenceNo: 1,
@@ -332,6 +365,11 @@ export const HUB_PROJECT_PRESETS: Record<string, HubProjectPreset> = {
     siteAddress: 'Site Ref: Ocean Drive, Sentosa Cove, Singapore',
     currency: 'SGD',
     coverImageUrl: '/images/sites/site-19.jpg',
+    personas: {
+      client: { name: 'Grace Tan', email: 'grace.tan@buildtrust.io', role: 'client', avatarUrl: '/images/avatars/char-16.jpg' },
+      contractor: { name: 'Daniel Lim', email: 'daniel.lim@buildtrust.io', role: 'contractor', avatarUrl: '/images/avatars/char-17.jpg' },
+      mediator: { name: 'Rachel Ng', email: 'rachel.ng@buildtrust.io', role: 'mediator', avatarUrl: '/images/avatars/char-18.jpg' },
+    },
     milestones: [
       {
         sequenceNo: 1,
@@ -390,6 +428,11 @@ export const HUB_PROJECT_PRESETS: Record<string, HubProjectPreset> = {
     siteAddress: 'Site Ref: Marina Gate Tower, Dubai Marina',
     currency: 'AED',
     coverImageUrl: '/images/sites/site-21.jpg',
+    personas: {
+      client: { name: 'Layla Al-Mansoor', email: 'layla.almansoor@buildtrust.io', role: 'client', avatarUrl: '/images/avatars/char-25.jpg' },
+      contractor: { name: 'Tariq Haddad', email: 'tariq.haddad@buildtrust.io', role: 'contractor', avatarUrl: '/images/avatars/char-26.jpg' },
+      mediator: { name: 'Nadia Karim', email: 'nadia.karim@buildtrust.io', role: 'mediator', avatarUrl: '/images/avatars/char-27.jpg' },
+    },
     milestones: [
       {
         sequenceNo: 1,
@@ -448,6 +491,11 @@ export const HUB_PROJECT_PRESETS: Record<string, HubProjectPreset> = {
     siteAddress: 'Site Ref: King Street West, Toronto',
     currency: 'CAD',
     coverImageUrl: '/images/sites/site-26.jpg',
+    personas: {
+      client: { name: 'Maya Patel', email: 'maya.patel@buildtrust.io', role: 'client', avatarUrl: '/images/avatars/char-28.jpg' },
+      contractor: { name: "Liam O'Connor", email: 'liam.oconnor@buildtrust.io', role: 'contractor', avatarUrl: '/images/avatars/char-29.jpg' },
+      mediator: { name: 'Hannah Brooks', email: 'hannah.brooks@buildtrust.io', role: 'mediator', avatarUrl: '/images/avatars/char-30.jpg' },
+    },
     milestones: [
       {
         sequenceNo: 1,
@@ -500,109 +548,106 @@ export const HUB_PROJECT_PRESETS: Record<string, HubProjectPreset> = {
   },
 };
 
-/**
- * Ensures the selected international hub project exists in D1 with full BOQ,
- * milestones, site photos, AI Scope Review, balanced double-entry escrow ledger,
- * and project memberships for the 3 sandbox personas (users 1, 2, 3).
- * Returns the project's numeric D1 id.
- */
-export async function ensureHubProjectInDb(
+const NAIROBI_EMAIL_BY_ROLE: Record<UserRole, string> = {
+  client: 'amina.hassan@buildtrust.io',
+  contractor: 'abdi.farah@buildtrust.io',
+  mediator: 'david.ochieng@buildtrust.io',
+};
+
+const NON_LOGINABLE_PREVIEW_HASH = 'preview-hub-account-no-password-auth';
+
+export function getHubIdByProjectCode(projectCode: string | null | undefined): string {
+  if (!projectCode) return 'zurich';
+  if (projectCode === 'BT-2026-01') return 'nairobi';
+  for (const preset of Object.values(HUB_PROJECT_PRESETS)) {
+    if (preset.code === projectCode) return preset.id;
+  }
+  return 'zurich';
+}
+
+async function ensureSingleHubUser(
   db: D1Database,
-  hubId: string | undefined
-): Promise<number> {
-  if (!hubId || hubId === 'nairobi') {
-    return 1; // Seeded flagship Project 1
-  }
-
-  const preset = HUB_PROJECT_PRESETS[hubId];
-  if (!preset) {
-    return 1;
-  }
-
-  const existing = await db
-    .prepare('SELECT id FROM projects WHERE code = ?')
-    .bind(preset.code)
-    .first<{ id: number }>();
-
-  if (existing) {
-    return existing.id;
-  }
-
-  const totalCents = preset.milestones.reduce((sum, m) => sum + m.amountCents, 0);
-  const nowIso = new Date().toISOString();
-
+  spec: HubPersonaSpec,
+  nowIso: string
+): Promise<AuthUser | null> {
   await db
     .prepare(
-      `INSERT OR IGNORE INTO projects (code, title, site_address, currency, total_contract_cents, status, cover_image_url, created_at)
-       VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`
+      `INSERT OR IGNORE INTO users (name, email, password_hash, role, avatar_url, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`
     )
-    .bind(
-      preset.code,
-      preset.title,
-      preset.siteAddress,
-      preset.currency,
-      totalCents,
-      preset.coverImageUrl,
-      nowIso
-    )
+    .bind(spec.name, spec.email, NON_LOGINABLE_PREVIEW_HASH, spec.role, spec.avatarUrl, nowIso)
     .run();
 
-  const created = await db
-    .prepare('SELECT id FROM projects WHERE code = ?')
-    .bind(preset.code)
-    .first<{ id: number }>();
+  return db
+    .prepare('SELECT id, name, email, role, avatar_url FROM users WHERE email = ?')
+    .bind(spec.email)
+    .first<AuthUser>();
+}
 
-  if (!created) return 1;
-  const projectId = created.id;
+async function ensureHubPersonasInDb(
+  db: D1Database,
+  preset: HubProjectPreset,
+  nowIso: string
+): Promise<Record<UserRole, AuthUser> | null> {
+  const client = await ensureSingleHubUser(db, preset.personas.client, nowIso);
+  const contractor = await ensureSingleHubUser(db, preset.personas.contractor, nowIso);
+  const mediator = await ensureSingleHubUser(db, preset.personas.mediator, nowIso);
+  if (!client || !contractor || !mediator) return null;
+  return { client, contractor, mediator };
+}
 
-  // Add the 3 sandbox roles (client=1, contractor=2, mediator=3)
+async function syncHubProjectMemberships(
+  db: D1Database,
+  projectId: number,
+  personas: Record<UserRole, AuthUser>,
+  nowIso: string
+): Promise<void> {
+  // Replace any legacy placeholder memberships (user IDs 1,2,3) with this hub's actual People In Charge
   await db.batch([
     db
-      .prepare(`INSERT OR IGNORE INTO project_members (project_id, user_id, role, joined_at) VALUES (?, 1, 'client', ?)`)
-      .bind(projectId, nowIso),
+      .prepare('DELETE FROM project_members WHERE project_id = ? AND user_id IN (1, 2, 3)')
+      .bind(projectId),
     db
-      .prepare(`INSERT OR IGNORE INTO project_members (project_id, user_id, role, joined_at) VALUES (?, 2, 'contractor', ?)`)
-      .bind(projectId, nowIso),
+      .prepare(
+        `INSERT OR IGNORE INTO project_members (project_id, user_id, role, joined_at) VALUES (?, ?, 'client', ?)`
+      )
+      .bind(projectId, personas.client.id, nowIso),
     db
-      .prepare(`INSERT OR IGNORE INTO project_members (project_id, user_id, role, joined_at) VALUES (?, 3, 'mediator', ?)`)
-      .bind(projectId, nowIso),
+      .prepare(
+        `INSERT OR IGNORE INTO project_members (project_id, user_id, role, joined_at) VALUES (?, ?, 'contractor', ?)`
+      )
+      .bind(projectId, personas.contractor.id, nowIso),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO project_members (project_id, user_id, role, joined_at) VALUES (?, ?, 'mediator', ?)`
+      )
+      .bind(projectId, personas.mediator.id, nowIso),
+    db
+      .prepare(
+        `UPDATE evidence_files
+         SET uploaded_by = ?
+         WHERE uploaded_by = 2
+           AND milestone_id IN (SELECT id FROM milestones WHERE project_id = ?)`
+      )
+      .bind(personas.contractor.id, projectId),
   ]);
+}
 
-  // Create balanced 3 escrow accounts in the hub's exact ISO-4217 currency
-  await ensureProjectEscrowAccounts(db, projectId, preset.currency);
-
-  // Insert locked BOQ baseline
-  await db.batch(
-    preset.boq.map((b) =>
-      db
-        .prepare(
-          `INSERT OR IGNORE INTO boq_items (project_id, item_code, category, description, quantity, unit, unit_price_cents, locked_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .bind(projectId, b.code, b.category, b.description, b.qty, b.unit, b.unitPriceCents, nowIso)
-    )
-  );
-
-  // Insert milestones
-  await db.batch(
-    preset.milestones.map((m) =>
-      db
-        .prepare(
-          `INSERT OR IGNORE INTO milestones (project_id, sequence_no, title, description, amount_cents, status, due_date, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .bind(projectId, m.sequenceNo, m.title, m.description, m.amountCents, m.status, m.dueDate, nowIso)
-    )
-  );
-
+async function seedHubMilestonesAndLedger(
+  db: D1Database,
+  projectId: number,
+  preset: HubProjectPreset,
+  contractorId: number,
+  nowIso: string
+): Promise<number | null> {
   const milestoneRows = await db
-    .prepare('SELECT id, sequence_no, amount_cents, title, status FROM milestones WHERE project_id = ? ORDER BY sequence_no ASC')
+    .prepare(
+      'SELECT id, sequence_no, amount_cents, title, status FROM milestones WHERE project_id = ? ORDER BY sequence_no ASC'
+    )
     .bind(projectId)
     .all<{ id: number; sequence_no: number; amount_cents: number; title: string; status: string }>();
 
   const mRows = milestoneRows.results || [];
-
-  // Insert verified site photos & balanced double-entry escrow entries for funded/released milestones
   for (const mRow of mRows) {
     const spec = preset.milestones.find((s) => s.sequenceNo === mRow.sequence_no);
     if (spec?.photoUrl) {
@@ -611,10 +656,11 @@ export async function ensureHubProjectInDb(
         .prepare(
           `INSERT OR IGNORE INTO evidence_files
             (milestone_id, uploaded_by, storage_key, original_name, mime_type, size_bytes, sha256_hash, captured_at, gps_note, preview_image_url, created_at)
-           VALUES (?, 2, ?, ?, 'image/jpeg', 32400, ?, ?, ?, ?, ?)`
+           VALUES (?, ?, ?, ?, 'image/jpeg', 32400, ?, ?, ?, ?, ?)`
         )
         .bind(
           mRow.id,
+          contractorId,
           storageKey,
           spec.photoName ?? `${preset.id}-stage-${mRow.sequence_no}.jpg`,
           `${preset.id.padEnd(16, '0')}a1b2c3d4e5f60718293a4b5c6d7e8f01a2b3c4d5e6f70819`,
@@ -652,9 +698,110 @@ export async function ensureHubProjectInDb(
       });
     }
   }
+  return mRows[1]?.id ?? null;
+}
 
-  // Insert realistic Variation Order + AI Scope Review in the hub's currency
-  const secondMilestoneId = mRows[1]?.id ?? null;
+export interface EnsureHubProjectResult {
+  projectId: number;
+  hubId: string;
+  user: AuthUser | null;
+}
+
+/**
+ * Ensures the selected international hub project and its real People In Charge exist in D1
+ * with full BOQ, milestones, site photos, AI Scope Review, and balanced double-entry escrow ledger.
+ */
+export async function ensureHubProjectAndPersonaInDb(
+  db: D1Database,
+  hubId: string | undefined,
+  role: UserRole
+): Promise<EnsureHubProjectResult> {
+  const normalizedHub = hubId && (hubId === 'nairobi' || HUB_PROJECT_PRESETS[hubId]) ? hubId : 'zurich';
+
+  if (normalizedHub === 'nairobi') {
+    const nairobiUser = await db
+      .prepare('SELECT id, name, email, role, avatar_url FROM users WHERE email = ?')
+      .bind(NAIROBI_EMAIL_BY_ROLE[role])
+      .first<AuthUser>();
+    return { projectId: 1, hubId: 'nairobi', user: nairobiUser ?? null };
+  }
+
+  const preset = HUB_PROJECT_PRESETS[normalizedHub];
+  const nowIso = new Date().toISOString();
+  const personas = await ensureHubPersonasInDb(db, preset, nowIso);
+  if (!personas) {
+    return { projectId: 1, hubId: normalizedHub, user: null };
+  }
+
+  const existing = await db
+    .prepare('SELECT id FROM projects WHERE code = ?')
+    .bind(preset.code)
+    .first<{ id: number }>();
+
+  if (existing) {
+    await syncHubProjectMemberships(db, existing.id, personas, nowIso);
+    return { projectId: existing.id, hubId: normalizedHub, user: personas[role] };
+  }
+
+  const totalCents = preset.milestones.reduce((sum, m) => sum + m.amountCents, 0);
+
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO projects (code, title, site_address, currency, total_contract_cents, status, cover_image_url, created_at)
+       VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`
+    )
+    .bind(
+      preset.code,
+      preset.title,
+      preset.siteAddress,
+      preset.currency,
+      totalCents,
+      preset.coverImageUrl,
+      nowIso
+    )
+    .run();
+
+  const created = await db
+    .prepare('SELECT id FROM projects WHERE code = ?')
+    .bind(preset.code)
+    .first<{ id: number }>();
+
+  if (!created) return { projectId: 1, hubId: normalizedHub, user: personas[role] };
+  const projectId = created.id;
+
+  await syncHubProjectMemberships(db, projectId, personas, nowIso);
+  await ensureProjectEscrowAccounts(db, projectId, preset.currency);
+
+  await db.batch(
+    preset.boq.map((b) =>
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO boq_items (project_id, item_code, category, description, quantity, unit, unit_price_cents, locked_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(projectId, b.code, b.category, b.description, b.qty, b.unit, b.unitPriceCents, nowIso)
+    )
+  );
+
+  await db.batch(
+    preset.milestones.map((m) =>
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO milestones (project_id, sequence_no, title, description, amount_cents, status, due_date, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(projectId, m.sequenceNo, m.title, m.description, m.amountCents, m.status, m.dueDate, nowIso)
+    )
+  );
+
+  const secondMilestoneId = await seedHubMilestonesAndLedger(
+    db,
+    projectId,
+    preset,
+    personas.contractor.id,
+    nowIso
+  );
+
   const voNumber = `VO-${preset.code}-01`;
   await db
     .prepare(
@@ -697,7 +844,7 @@ export async function ensureHubProjectInDb(
 
   await writeAuditLog(db, {
     projectId,
-    actorId: 1,
+    actorId: personas.client.id,
     action: 'project.initialized',
     subjectType: 'project',
     subjectId: projectId,
@@ -705,5 +852,5 @@ export async function ensureHubProjectInDb(
     meta: { code: preset.code, city: preset.city, currency: preset.currency },
   });
 
-  return projectId;
+  return { projectId, hubId: normalizedHub, user: personas[role] };
 }

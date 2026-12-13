@@ -21,6 +21,7 @@ import { EvidenceVaultTab } from './components/EvidenceVaultTab';
 import { ScopeGuardTab } from './components/ScopeGuardTab';
 import { LedgerAuditTab } from './components/LedgerAuditTab';
 import { GlobalPortfolioTab } from './components/GlobalPortfolioTab';
+import { getHubIdByProjectCode } from './components/GlobalProjectMap';
 import { CreateProjectModal } from './components/CreateProjectModal';
 import { ToastContainer } from './components/ToastContainer';
 
@@ -325,8 +326,8 @@ export const App: React.FC = () => {
     notify('success', `Signed in as ${session.user.name}`, `Viewing as ${session.user.role}`);
   };
 
-  const handleDemoLogin = async (role: UserRole, hubId?: string) => {
-    const session = await api.demoLogin(role, hubId);
+  const handleDemoLogin = async (role: UserRole, hubId?: string, projectId?: number) => {
+    const session = await api.demoLogin(role, hubId, projectId);
     resetUserWorkspaceState();
     setShowSplash(false);
     setUser(session.user);
@@ -335,10 +336,11 @@ export const App: React.FC = () => {
       refreshQueue(session.user.id),
       loadActiveProject(session.active_project_id),
     ]);
+    const hubLabel = (session.hub_id || hubId)?.toUpperCase();
     notify(
       'success',
       `Signed in as ${session.user.name}`,
-      hubId ? `Opened ${hubId.toUpperCase()} project workspace` : `Viewing as ${session.user.role}`
+      hubLabel ? `Opened ${hubLabel} project workspace` : `Viewing as ${session.user.role}`
     );
   };
 
@@ -361,19 +363,15 @@ export const App: React.FC = () => {
     );
   };
 
-  const handleSwitchPersona = async (email: string) => {
+  const handleSwitchRole = async (role: UserRole) => {
     try {
-      const roleByEmail: Record<string, UserRole> = {
-        'amina.hassan@buildtrust.io': 'client',
-        'abdi.farah@buildtrust.io': 'contractor',
-        'david.ochieng@buildtrust.io': 'mediator',
-      };
-      await handleDemoLogin(roleByEmail[email] || 'client');
+      const currentHubId = getHubIdByProjectCode(bundle?.project.code);
+      await handleDemoLogin(role, currentHubId, bundle?.project.id);
     } catch (err) {
       notify(
         'error',
         'Role Switch Failed',
-        err instanceof Error ? err.message : 'Unable to switch persona.'
+        err instanceof Error ? err.message : 'Unable to switch role.'
       );
     }
   };
@@ -479,11 +477,11 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => void handleSwitchPersona('amina.hassan@buildtrust.io')}
+            onClick={() => void handleDemoLogin('client', 'zurich')}
             className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
           >
             <Sparkles className="h-4 w-4 text-amber-500" strokeWidth={1.75} />
-            Explore Demo Project (Amina Hassan)
+            Explore Sample Global Project
           </button>
         </div>
       </div>
@@ -539,6 +537,7 @@ export const App: React.FC = () => {
         user={user}
         projects={projects}
         project={bundle?.project ?? null}
+        members={bundle?.members ?? []}
         onSelectProject={handleSelectProject}
         onOpenCreateProject={() => setCreateModalOpen(true)}
         activeTab={activeTab}
@@ -551,7 +550,7 @@ export const App: React.FC = () => {
         onTriggerSync={() => void triggerSync()}
         canInstallPwa={Boolean(deferredPrompt)}
         onInstallPwa={() => void handleInstallPwa()}
-        onSwitchPersona={(email) => void handleSwitchPersona(email)}
+        onSwitchRole={(role) => void handleSwitchRole(role)}
         onLogout={() => void handleLogout()}
         onQuickCameraCapture={handleQuickCameraCapture}
         badges={{ milestonesAttention, pendingVos }}

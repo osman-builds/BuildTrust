@@ -603,7 +603,10 @@ export const ScopeGuardTab: React.FC<ScopeGuardTabProps> = ({
                         </>
                       ) : (
                         <div className="text-xs text-slate-500">
-                          Awaiting Client decision from Amina Hassan.
+                          Awaiting Client decision from{' '}
+                          {bundle.members.find((member) => member.role === 'client')?.name ??
+                            'Property Owner'}
+                          .
                         </div>
                       )}
                     </div>

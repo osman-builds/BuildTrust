@@ -2,16 +2,21 @@ import React, { useState } from 'react';
 import { ArrowUpRight, Building2, Globe2, Loader2, MapPin, Users } from 'lucide-react';
 import { formatMoney } from '../lib/format';
 import { usePreferences } from '../lib/preferences';
+import {
+  projectLatLonToPercent,
+  WORLD_LANDMASS_PATHS,
+  WORLD_MAP_VIEWBOX,
+} from '../data/worldMapPaths';
 import type { UserRole } from '../types';
 
-interface HubPerson {
+export interface HubPerson {
   name: string;
   title: string;
   role: UserRole;
   avatarUrl: string;
 }
 
-interface GlobalHubProject {
+export interface GlobalHubProject {
   id: string;
   code: string;
   city: string;
@@ -20,13 +25,15 @@ interface GlobalHubProject {
   currency: string;
   budgetCents: number;
   imageUrl: string;
-  /** Percentage coordinates on the 1000x460 world map projection */
-  x: number;
-  y: number;
+  /** True WGS-84 geographic coordinates */
+  lat: number;
+  lon: number;
+  /** Label placement to avoid overlaps in dense European hubs */
+  labelPos?: 'top' | 'bottom' | 'left' | 'right';
   peopleInCharge: HubPerson[];
 }
 
-const GLOBAL_HUB_PROJECTS: GlobalHubProject[] = [
+export const GLOBAL_HUB_PROJECTS: GlobalHubProject[] = [
   {
     id: 'zurich',
     code: 'BT-2026-ZH01',
@@ -36,8 +43,9 @@ const GLOBAL_HUB_PROJECTS: GlobalHubProject[] = [
     currency: 'CHF',
     budgetCents: 12800000,
     imageUrl: '/images/sites/site-02.jpg',
-    x: 51.5,
-    y: 28,
+    lat: 47.3769,
+    lon: 8.5417,
+    labelPos: 'right',
     peopleInCharge: [
       { name: 'Lukas Meier', title: 'Property Owner', role: 'client', avatarUrl: '/images/avatars/char-04.jpg' },
       { name: 'Jonas Keller', title: 'Lead Contractor', role: 'contractor', avatarUrl: '/images/avatars/char-05.jpg' },
@@ -53,8 +61,9 @@ const GLOBAL_HUB_PROJECTS: GlobalHubProject[] = [
     currency: 'GBP',
     budgetCents: 11500000,
     imageUrl: '/images/sites/site-03.jpg',
-    x: 47.5,
-    y: 24.5,
+    lat: 51.5074,
+    lon: -0.1278,
+    labelPos: 'top',
     peopleInCharge: [
       { name: 'Charlotte Davies', title: 'Property Owner', role: 'client', avatarUrl: '/images/avatars/char-07.jpg' },
       { name: 'Oliver Brooks', title: 'Lead Contractor', role: 'contractor', avatarUrl: '/images/avatars/char-08.jpg' },
@@ -70,8 +79,9 @@ const GLOBAL_HUB_PROJECTS: GlobalHubProject[] = [
     currency: 'EUR',
     budgetCents: 8400000,
     imageUrl: '/images/sites/site-04.jpg',
-    x: 49.2,
-    y: 28.5,
+    lat: 48.8566,
+    lon: 2.3522,
+    labelPos: 'left',
     peopleInCharge: [
       { name: 'Camille Laurent', title: 'Property Owner', role: 'client', avatarUrl: '/images/avatars/char-10.jpg' },
       { name: 'Antoine Moreau', title: 'Lead Contractor', role: 'contractor', avatarUrl: '/images/avatars/char-11.jpg' },
@@ -87,8 +97,9 @@ const GLOBAL_HUB_PROJECTS: GlobalHubProject[] = [
     currency: 'EUR',
     budgetCents: 9200000,
     imageUrl: '/images/sites/site-15.jpg',
-    x: 59.5,
-    y: 21.5,
+    lat: 55.7558,
+    lon: 37.6173,
+    labelPos: 'top',
     peopleInCharge: [
       { name: 'Elena Sokolova', title: 'Property Owner', role: 'client', avatarUrl: '/images/avatars/char-22.jpg' },
       { name: 'Dmitry Volkov', title: 'Lead Contractor', role: 'contractor', avatarUrl: '/images/avatars/char-23.jpg' },
@@ -104,8 +115,9 @@ const GLOBAL_HUB_PROJECTS: GlobalHubProject[] = [
     currency: 'USD',
     budgetCents: 8600000,
     imageUrl: '/images/sites/site-12.jpg',
-    x: 80.5,
-    y: 37.5,
+    lat: 31.2304,
+    lon: 121.4737,
+    labelPos: 'right',
     peopleInCharge: [
       { name: 'Mei-Ling Chen', title: 'Property Owner', role: 'client', avatarUrl: '/images/avatars/char-13.jpg' },
       { name: 'Wei Zhang', title: 'Lead Contractor', role: 'contractor', avatarUrl: '/images/avatars/char-14.jpg' },
@@ -121,8 +133,9 @@ const GLOBAL_HUB_PROJECTS: GlobalHubProject[] = [
     currency: 'SGD',
     budgetCents: 14200000,
     imageUrl: '/images/sites/site-19.jpg',
-    x: 77,
-    y: 59,
+    lat: 1.3521,
+    lon: 103.8198,
+    labelPos: 'bottom',
     peopleInCharge: [
       { name: 'Grace Tan', title: 'Property Owner', role: 'client', avatarUrl: '/images/avatars/char-16.jpg' },
       { name: 'Daniel Lim', title: 'Lead Contractor', role: 'contractor', avatarUrl: '/images/avatars/char-17.jpg' },
@@ -138,8 +151,9 @@ const GLOBAL_HUB_PROJECTS: GlobalHubProject[] = [
     currency: 'AED',
     budgetCents: 34000000,
     imageUrl: '/images/sites/site-21.jpg',
-    x: 63.5,
-    y: 43,
+    lat: 25.2048,
+    lon: 55.2708,
+    labelPos: 'bottom',
     peopleInCharge: [
       { name: 'Layla Al-Mansoor', title: 'Property Owner', role: 'client', avatarUrl: '/images/avatars/char-25.jpg' },
       { name: 'Tariq Haddad', title: 'Lead Contractor', role: 'contractor', avatarUrl: '/images/avatars/char-26.jpg' },
@@ -155,8 +169,9 @@ const GLOBAL_HUB_PROJECTS: GlobalHubProject[] = [
     currency: 'EUR',
     budgetCents: 4500000,
     imageUrl: '/images/hero-renovation.jpg',
-    x: 58.2,
-    y: 62.5,
+    lat: -1.2921,
+    lon: 36.8219,
+    labelPos: 'bottom',
     peopleInCharge: [
       { name: 'Amina Hassan', title: 'Property Owner', role: 'client', avatarUrl: '/images/avatar-client.jpg' },
       { name: 'Abdi Farah', title: 'Lead Contractor', role: 'contractor', avatarUrl: '/images/avatar-contractor.jpg' },
@@ -172,15 +187,36 @@ const GLOBAL_HUB_PROJECTS: GlobalHubProject[] = [
     currency: 'CAD',
     budgetCents: 9800000,
     imageUrl: '/images/sites/site-26.jpg',
-    x: 24.5,
-    y: 30,
+    lat: 43.6532,
+    lon: -79.3832,
+    labelPos: 'bottom',
     peopleInCharge: [
       { name: 'Maya Patel', title: 'Property Owner', role: 'client', avatarUrl: '/images/avatars/char-28.jpg' },
-      { name: 'Liam O’Connor', title: 'Lead Contractor', role: 'contractor', avatarUrl: '/images/avatars/char-29.jpg' },
+      { name: "Liam O'Connor", title: 'Lead Contractor', role: 'contractor', avatarUrl: '/images/avatars/char-29.jpg' },
       { name: 'Hannah Brooks', title: 'Independent Mediator', role: 'mediator', avatarUrl: '/images/avatars/char-30.jpg' },
     ],
   },
 ];
+
+const LABEL_POSITION_CLASSES: Record<'top' | 'bottom' | 'left' | 'right', string> = {
+  top: 'left-1/2 bottom-4 -translate-x-1/2',
+  bottom: 'left-1/2 top-4 -translate-x-1/2',
+  left: 'right-4 top-1/2 -translate-y-1/2',
+  right: 'left-4 top-1/2 -translate-y-1/2',
+};
+
+function buildCurvedArcPath(x1: number, y1: number, x2: number, y2: number): string {
+  const midX = (x1 + x2) / 2;
+  const dist = Math.hypot(x2 - x1, y2 - y1);
+  const lift = Math.min(60, dist * 0.18);
+  const midY = (y1 + y2) / 2 - lift;
+  return `M ${x1} ${y1} Q ${midX.toFixed(1)} ${midY.toFixed(1)} ${x2} ${y2}`;
+}
+
+export function getHubIdByProjectCode(code: string | null | undefined): string | undefined {
+  if (!code) return undefined;
+  return GLOBAL_HUB_PROJECTS.find((h) => h.code === code)?.id;
+}
 
 interface GlobalProjectMapProps {
   onSelectRole: (role: UserRole, hubId?: string) => Promise<void>;
@@ -192,11 +228,12 @@ export const GlobalProjectMap: React.FC<GlobalProjectMapProps> = ({
   compact = false,
 }) => {
   usePreferences();
-  const [selectedId, setSelectedId] = useState<string>('nairobi');
+  const [selectedId, setSelectedId] = useState<string>('zurich');
   const [busyRole, setBusyRole] = useState<string | null>(null);
 
   const selectedHub =
     GLOBAL_HUB_PROJECTS.find((h) => h.id === selectedId) ?? GLOBAL_HUB_PROJECTS[0];
+  const selectedCoords = projectLatLonToPercent(selectedHub.lat, selectedHub.lon);
 
   const handleOpenAs = async (person: HubPerson) => {
     setBusyRole(`${selectedHub.id}-${person.role}`);
@@ -252,96 +289,105 @@ export const GlobalProjectMap: React.FC<GlobalProjectMapProps> = ({
       </div>
 
       <div className={`grid gap-5 lg:grid-cols-12 ${compact ? 'items-start' : ''}`}>
-        {/* Interactive World Map Canvas */}
-        <div className="lg:col-span-7 relative overflow-hidden rounded-xl border border-slate-200/80 bg-[#0B1120] p-3">
-          <div className="relative aspect-[16/9] w-full">
+        {/* Interactive Real-Geography World Map Canvas (Natural Earth 110m Equirectangular) */}
+        <div className="lg:col-span-7 relative overflow-hidden rounded-xl border border-slate-200/80 bg-[radial-gradient(ellipse_at_center,#111d32_0%,#080f1d_100%)] p-2.5 sm:p-3">
+          <div className="relative aspect-[1000/410] w-full">
             <svg
-              viewBox="0 0 1000 460"
+              viewBox={`${WORLD_MAP_VIEWBOX.x} ${WORLD_MAP_VIEWBOX.y} ${WORLD_MAP_VIEWBOX.width} ${WORLD_MAP_VIEWBOX.height}`}
+              preserveAspectRatio="none"
               className="h-full w-full"
               role="img"
-              aria-label="Global project locations map"
+              aria-label="Global project locations world geography map"
             >
-              {/* Subtle architectural latitude/longitude grid */}
-              {[92, 184, 276, 368].map((y) => (
+              {/* Subtle geographic latitude/longitude graticule (Equator, Tropics, Meridians) */}
+              {[83.3, 166.7, 250, 333.3].map((y) => (
                 <line
                   key={`lat-${y}`}
                   x1="0"
                   y1={y}
                   x2="1000"
                   y2={y}
-                  stroke="#1E293B"
-                  strokeWidth="0.75"
-                  strokeDasharray="4 6"
+                  stroke={y === 250 ? '#334155' : '#1E293B'}
+                  strokeWidth={y === 250 ? '0.9' : '0.65'}
+                  strokeDasharray={y === 250 ? '6 4' : '3 6'}
                 />
               ))}
-              {[200, 400, 600, 800].map((x) => (
+              {[166.7, 333.3, 500, 666.7, 833.3].map((x) => (
                 <line
                   key={`lon-${x}`}
                   x1={x}
                   y1="0"
                   x2={x}
-                  y2="460"
+                  y2="500"
                   stroke="#1E293B"
-                  strokeWidth="0.75"
-                  strokeDasharray="4 6"
+                  strokeWidth="0.65"
+                  strokeDasharray="3 6"
                 />
               ))}
 
-              {/* Simplified stylized continent silhouettes */}
-              <g fill="#1E293B" stroke="#334155" strokeWidth="1">
-                {/* North America */}
-                <path d="M90,75 L255,60 L300,120 L265,185 L210,215 L155,195 L125,145 Z" />
-                {/* South America */}
-                <path d="M235,235 L310,245 L340,315 L295,405 L255,390 L230,305 Z" />
-                {/* Europe */}
-                <path d="M445,80 L575,65 L615,120 L565,165 L475,165 L445,130 Z" />
-                {/* Africa */}
-                <path d="M460,185 L575,180 L620,255 L585,375 L520,385 L470,295 L445,230 Z" />
-                {/* Middle East & Asia */}
-                <path d="M590,105 L825,85 L895,155 L845,240 L745,260 L665,220 L595,185 Z" />
-                {/* Oceania */}
-                <path d="M775,305 L890,305 L905,375 L815,385 L770,350 Z" />
+              {/* Real Natural Earth 110m world continent & island landmasses */}
+              <g fill="#1c2a3e" stroke="#334b68" strokeWidth="0.7" strokeLinejoin="round">
+                {WORLD_LANDMASS_PATHS.map((d) => (
+                  <path key={d.slice(0, 40)} d={d} />
+                ))}
               </g>
 
-              {/* Connecting settlement arcs to selected hub */}
-              {GLOBAL_HUB_PROJECTS.filter((h) => h.id !== selectedHub.id).map((hub) => (
-                <line
-                  key={`arc-${hub.id}`}
-                  x1={(selectedHub.x / 100) * 1000}
-                  y1={(selectedHub.y / 100) * 460}
-                  x2={(hub.x / 100) * 1000}
-                  y2={(hub.y / 100) * 460}
-                  stroke="#10B981"
-                  strokeOpacity="0.18"
-                  strokeWidth="1"
-                />
-              ))}
+              {/* Curved settlement arcs connecting the active hub to global partner cities */}
+              {GLOBAL_HUB_PROJECTS.filter((h) => h.id !== selectedHub.id).map((hub) => {
+                const target = projectLatLonToPercent(hub.lat, hub.lon);
+                return (
+                  <path
+                    key={`arc-${hub.id}`}
+                    d={buildCurvedArcPath(
+                      selectedCoords.svgX,
+                      selectedCoords.svgY,
+                      target.svgX,
+                      target.svgY
+                    )}
+                    fill="none"
+                    stroke="#10B981"
+                    strokeOpacity="0.28"
+                    strokeWidth="1.15"
+                    strokeDasharray="3 3"
+                  />
+                );
+              })}
             </svg>
 
-            {/* Interactive Location Pins */}
+            {/* Interactive GPS-Aligned City Pins */}
             {GLOBAL_HUB_PROJECTS.map((hub) => {
               const active = hub.id === selectedHub.id;
+              const pos = projectLatLonToPercent(hub.lat, hub.lon);
+              const labelClass = LABEL_POSITION_CLASSES[hub.labelPos ?? 'bottom'];
               return (
                 <button
                   key={hub.id}
                   type="button"
                   onClick={() => setSelectedId(hub.id)}
                   aria-label={`Select ${hub.city} project: ${hub.projectTitle}`}
-                  style={{ left: `${hub.x}%`, top: `${hub.y}%` }}
-                  className="group absolute -translate-x-1/2 -translate-y-1/2 focus:outline-none"
+                  style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
+                  className={`group absolute -translate-x-1/2 -translate-y-1/2 focus:outline-none ${
+                    active ? 'z-20' : 'z-10 hover:z-20'
+                  }`}
                 >
+                  {active && (
+                    <span
+                      className="pointer-events-none absolute -inset-1.5 animate-ping rounded-full bg-emerald-400/40"
+                      aria-hidden="true"
+                    />
+                  )}
                   <span
-                    className={`flex h-3.5 w-3.5 items-center justify-center rounded-full transition ${
+                    className={`relative flex h-3 w-3 items-center justify-center rounded-full transition ${
                       active
                         ? 'scale-125 bg-emerald-400 ring-4 ring-emerald-400/35'
-                        : 'bg-slate-300 hover:scale-125 hover:bg-emerald-300 ring-2 ring-slate-900'
+                        : 'bg-slate-200 hover:scale-125 hover:bg-emerald-300 ring-2 ring-slate-950'
                     }`}
                   />
                   <span
-                    className={`pointer-events-none absolute left-1/2 top-5 -translate-x-1/2 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold transition ${
+                    className={`pointer-events-none absolute ${labelClass} whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none transition ${
                       active
-                        ? 'bg-emerald-600 text-white shadow'
-                        : 'bg-slate-900/90 text-slate-300 opacity-85 group-hover:opacity-100'
+                        ? 'bg-emerald-600 text-white shadow-md'
+                        : 'bg-slate-950/90 text-slate-200 opacity-90 group-hover:opacity-100'
                     }`}
                   >
                     {hub.city}
@@ -349,6 +395,12 @@ export const GlobalProjectMap: React.FC<GlobalProjectMapProps> = ({
                 </button>
               );
             })}
+          </div>
+          <div className="mt-2 flex items-center justify-between px-1 text-[10px] text-slate-400">
+            <span>Global Escrow Network • 9 Active Hubs</span>
+            <span className="font-mono text-emerald-400 tabular-nums">
+              {selectedHub.city} ({selectedHub.lat.toFixed(2)}°, {selectedHub.lon.toFixed(2)}°)
+            </span>
           </div>
         </div>
 
