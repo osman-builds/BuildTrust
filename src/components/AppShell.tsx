@@ -631,37 +631,36 @@ export const AppShell: React.FC<AppShellProps> = ({
               <span className="hidden lg:inline-block shrink-0 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Demo Role:
               </span>
-              <div
-                role="group"
-                aria-label="Quick switch demo role"
-                className="grid w-full grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 sm:inline-flex sm:w-auto"
-              >
-                {(
-                  [
-                    { id: 'client', label: 'Owner' },
-                    { id: 'contractor', label: 'Contractor' },
-                    { id: 'mediator', label: 'Mediator' },
-                  ] as Array<{ id: UserRole; label: string }>
-                ).map((r) => {
-                  const active = user.role === r.id;
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      aria-pressed={active}
-                      disabled={active}
-                      onClick={() => onSwitchRole(r.id)}
-                      className={`min-h-[32px] rounded-lg px-2.5 py-1 text-[11px] font-semibold transition sm:px-3 ${
-                        active
-                          ? 'bg-emerald-600 text-white shadow-xs'
-                          : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
-                      }`}
-                    >
-                      {r.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <fieldset className="m-0 border-0 p-0 min-w-0 w-full sm:w-auto">
+                <legend className="sr-only">Quick switch demo role</legend>
+                <div className="grid w-full grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 sm:inline-flex sm:w-auto">
+                  {(
+                    [
+                      { id: 'client', label: 'Owner' },
+                      { id: 'contractor', label: 'Contractor' },
+                      { id: 'mediator', label: 'Mediator' },
+                    ] as Array<{ id: UserRole; label: string }>
+                  ).map((r) => {
+                    const active = user.role === r.id;
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        aria-pressed={active}
+                        disabled={active}
+                        onClick={() => onSwitchRole(r.id)}
+                        className={`min-h-[32px] rounded-lg px-2.5 py-1 text-[11px] font-semibold transition sm:px-3 ${
+                          active
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
             </div>
 
             <div className="flex items-center justify-between gap-2 sm:justify-end">

@@ -1011,18 +1011,14 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
         onFilterChange={setFilterMilestoneId}
         copiedId={copiedId}
         onOpenLightbox={setLightboxItem}
-        onCopyId={(item) => {
-          void handleCopyCertificateId(item);
-        }}
+        onCopyId={handleCopyCertificateId}
       />
 
       {lightboxItem && (
         <EvidenceLightbox
           item={lightboxItem}
           onClose={() => setLightboxItem(null)}
-          onCopyId={(item) => {
-            void handleCopyCertificateId(item);
-          }}
+          onCopyId={handleCopyCertificateId}
         />
       )}
     </div>
