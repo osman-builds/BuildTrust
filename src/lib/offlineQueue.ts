@@ -18,16 +18,14 @@ interface BuildTrustVaultDB {
 let dbPromise: Promise<IDBPDatabase<BuildTrustVaultDB>> | null = null;
 
 function getDb(): Promise<IDBPDatabase<BuildTrustVaultDB>> {
-  if (!dbPromise) {
-    dbPromise = openDB<BuildTrustVaultDB>(DB_NAME, DB_VERSION, {
-      upgrade(db) {
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-          store.createIndex('by-created', 'createdAt');
-        }
-      },
-    });
-  }
+  dbPromise ??= openDB<BuildTrustVaultDB>(DB_NAME, DB_VERSION, {
+    upgrade(db) {
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        store.createIndex('by-created', 'createdAt');
+      }
+    },
+  });
   return dbPromise;
 }
 
@@ -96,32 +94,42 @@ export interface SyncResult {
   errors: string[];
 }
 
+async function syncSingleQueuedItem(
+  item: OfflineEvidenceItem,
+  uploader: (item: OfflineEvidenceItem) => Promise<void>,
+  result: SyncResult
+): Promise<SyncResult> {
+  if (result.abortedAuth) return result;
+  try {
+    await uploader(item);
+    await removeQueuedEvidence(item.id);
+    result.syncedCount += 1;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      result.abortedAuth = true;
+      return result;
+    }
+    result.failedCount += 1;
+    const msg = err instanceof Error ? err.message : 'Network error during sync';
+    result.errors.push(`${item.fileName}: ${msg}`);
+    await updateQueuedEvidenceError(item.id, msg);
+  }
+  return result;
+}
+
 export async function syncPendingEvidence(
   userId: number,
   uploader: (item: OfflineEvidenceItem) => Promise<void>
 ): Promise<SyncResult> {
   const items = await listQueuedEvidence(userId);
-  let syncedCount = 0;
-  let failedCount = 0;
-  let abortedAuth = false;
-  const errors: string[] = [];
-
-  for (const item of items) {
-    try {
-      await uploader(item);
-      await removeQueuedEvidence(item.id);
-      syncedCount += 1;
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        abortedAuth = true;
-        break;
-      }
-      failedCount += 1;
-      const msg = err instanceof Error ? err.message : 'Network error during sync';
-      errors.push(`${item.fileName}: ${msg}`);
-      await updateQueuedEvidenceError(item.id, msg);
-    }
-  }
-
-  return { syncedCount, failedCount, abortedAuth, errors };
+  const initial: SyncResult = {
+    syncedCount: 0,
+    failedCount: 0,
+    abortedAuth: false,
+    errors: [],
+  };
+  return items.reduce<Promise<SyncResult>>(
+    (chain, item) => chain.then((acc) => syncSingleQueuedItem(item, uploader, acc)),
+    Promise.resolve(initial)
+  );
 }

@@ -15,7 +15,13 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import type { EvidenceFile, OfflineEvidenceItem, ProjectDetailBundle, UserRole } from '../types';
+import type {
+  EvidenceFile,
+  Milestone,
+  OfflineEvidenceItem,
+  ProjectDetailBundle,
+  UserRole,
+} from '../types';
 import { api } from '../lib/api';
 import {
   copyToClipboard,
@@ -111,7 +117,7 @@ const OfflineQueuePanel: React.FC<OfflineQueuePanelProps> = ({
   onRemoveQueued,
   onTriggerSync,
 }) => (
-  <section className="rounded-2xl border border-slate-200/80 bg-white p-5 lg:col-span-4 flex flex-col justify-between">
+  <section className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 lg:col-span-4 flex flex-col justify-between">
     <div>
       <div className="flex items-center justify-between pb-3 border-b border-slate-100">
         <h3 className="text-sm font-semibold text-slate-900">Saved on Device</h3>
@@ -328,6 +334,445 @@ const EvidenceLightbox: React.FC<EvidenceLightboxProps> = ({ item, onClose, onCo
   </div>
 );
 
+function pickPreferredUploadMilestoneId(
+  uploadableMilestones: Milestone[],
+  initialMilestoneId?: number | null
+): number | null {
+  if (initialMilestoneId && uploadableMilestones.some((m) => m.id === initialMilestoneId)) {
+    return initialMilestoneId;
+  }
+  return (
+    uploadableMilestones.find((m) => m.status === 'in_progress')?.id ??
+    uploadableMilestones[0]?.id ??
+    null
+  );
+}
+
+function getUploadSubmitIcon(uploading: boolean, effectiveOnline: boolean): React.ReactNode {
+  if (uploading) {
+    return (
+      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+    );
+  }
+  return effectiveOnline ? (
+    <Camera className="h-4 w-4" strokeWidth={1.75} />
+  ) : (
+    <CloudOff className="h-4 w-4" strokeWidth={1.75} />
+  );
+}
+
+interface UploadSubmissionContext {
+  userId: number;
+  projectId: number;
+  milestoneId: number;
+  milestoneTitle: string;
+  selectedFile: File;
+  gpsNote: string;
+  effectiveOnline: boolean;
+  onRefreshQueue: () => Promise<void>;
+  onRefreshProject: () => Promise<void>;
+  onClearInput: () => void;
+  onNotify: EvidenceVaultTabProps['onNotify'];
+}
+
+async function queuePreparedEvidence(
+  ctx: UploadSubmissionContext,
+  preparedFile: File,
+  capturedAt: string,
+  idempotencyKey: string,
+  detail: string
+): Promise<void> {
+  await enqueueOfflineEvidence({
+    userId: ctx.userId,
+    projectId: ctx.projectId,
+    milestoneId: ctx.milestoneId,
+    milestoneTitle: ctx.milestoneTitle,
+    file: preparedFile,
+    gpsNote: ctx.gpsNote.trim(),
+    capturedAt,
+    idempotencyKey,
+  });
+  await ctx.onRefreshQueue();
+  ctx.onClearInput();
+  ctx.onNotify('warning', 'Saved on Device', detail);
+}
+
+async function uploadPreparedEvidenceOnline(
+  ctx: UploadSubmissionContext,
+  preparedFile: File,
+  capturedAt: string,
+  idempotencyKey: string
+): Promise<void> {
+  try {
+    await api.uploadEvidence({
+      milestoneId: ctx.milestoneId,
+      file: preparedFile,
+      gpsNote: ctx.gpsNote.trim(),
+      capturedAt,
+      idempotencyKey,
+    });
+    ctx.onNotify('success', 'Site Photo Added', 'Verified original saved to your project timeline.');
+    ctx.onClearInput();
+    await ctx.onRefreshProject();
+  } catch (err) {
+    if (err instanceof TypeError || !navigator.onLine) {
+      await queuePreparedEvidence(
+        ctx,
+        preparedFile,
+        capturedAt,
+        idempotencyKey,
+        'Connection dropped. Your photo will upload automatically once back online.'
+      );
+      return;
+    }
+    throw err;
+  }
+}
+
+interface EvidenceUploadSectionProps {
+  milestones: Milestone[];
+  uploadableMilestones: Milestone[];
+  selectedMilestoneId: number | null;
+  onSelectMilestoneId: (id: number | null) => void;
+  gpsNote: string;
+  onChangeGpsNote: (val: string) => void;
+  onDetectLocation: () => void;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
+  selectedFile: File | null;
+  previewUrl: string | null;
+  onSelectFile: (file: File | null) => void;
+  onClearFile: () => void;
+  uploading: boolean;
+  uploadError: string | null;
+  effectiveOnline: boolean;
+  onSubmit: (e: React.FormEvent) => void;
+}
+
+const EvidenceUploadSection: React.FC<EvidenceUploadSectionProps> = ({
+  milestones,
+  uploadableMilestones,
+  selectedMilestoneId,
+  onSelectMilestoneId,
+  gpsNote,
+  onChangeGpsNote,
+  onDetectLocation,
+  fileInputRef,
+  selectedFile,
+  previewUrl,
+  onSelectFile,
+  onClearFile,
+  uploading,
+  uploadError,
+  effectiveOnline,
+  onSubmit,
+}) => (
+  <section className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 lg:col-span-8">
+    <h3 className="text-sm font-semibold text-slate-900">Add Site Photo or Document</h3>
+    <p className="mt-0.5 text-xs text-slate-500">
+      JPEG, PNG, WebP, or PDF up to 5 MB · Saves automatically on device if offline
+    </p>
+
+    {uploadError && (
+      <div
+        role="alert"
+        className="mt-3.5 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+      >
+        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.75} />
+        <span>{uploadError}</span>
+      </div>
+    )}
+
+    <form onSubmit={onSubmit} className="mt-4 space-y-4">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+        <div>
+          <label
+            htmlFor="evidence-milestone-select"
+            className="block text-xs font-semibold text-slate-700"
+          >
+            Milestone Stage
+          </label>
+          <select
+            id="evidence-milestone-select"
+            disabled={uploadableMilestones.length === 0}
+            value={selectedMilestoneId ?? ''}
+            onChange={(e) => onSelectMilestoneId(e.target.value ? Number(e.target.value) : null)}
+            className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 outline-none focus:border-emerald-500 disabled:bg-slate-100 disabled:text-slate-500"
+          >
+            {uploadableMilestones.length === 0 ? (
+              <option value="">No open stages available</option>
+            ) : (
+              milestones.map((m) => (
+                <option key={m.id} value={m.id} disabled={m.status === 'released'}>
+                  Stage {m.sequence_no} · {m.title}
+                  {m.status === 'released' ? ' (completed)' : ''}
+                </option>
+              ))
+            )}
+          </select>
+        </div>
+
+        <div>
+          <div className="flex items-center justify-between">
+            <label
+              htmlFor="evidence-gps-input"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              Location Note
+            </label>
+            <button
+              type="button"
+              onClick={onDetectLocation}
+              className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800"
+            >
+              Use current location
+            </button>
+          </div>
+          <div className="relative mt-1">
+            <MapPin
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+              strokeWidth={1.75}
+            />
+            <input
+              id="evidence-gps-input"
+              type="text"
+              value={gpsNote}
+              onChange={(e) => onChangeGpsNote(e.target.value)}
+              placeholder="Room, floor, or site note"
+              className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 outline-none focus:border-emerald-500"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/50 p-4 text-center transition hover:border-emerald-400">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*,application/pdf"
+          capture="environment"
+          onChange={(e) => onSelectFile(e.target.files?.[0] ?? null)}
+          className="sr-only"
+          id="site-proof-file-input"
+        />
+        {selectedFile ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 text-left">
+            <div className="flex items-center gap-3 min-w-0">
+              {previewUrl ? (
+                <img
+                  src={previewUrl}
+                  alt="Selected upload preview"
+                  className="h-14 w-14 rounded-lg object-cover ring-1 ring-slate-200"
+                />
+              ) : (
+                <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-slate-200 text-slate-600">
+                  <FileText className="h-6 w-6" strokeWidth={1.75} />
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="truncate text-xs font-semibold text-slate-900">
+                  {selectedFile.name}
+                </div>
+                <div className="text-[11px] text-slate-500 tabular-nums">
+                  {formatBytes(selectedFile.size)}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClearFile}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Replace
+            </button>
+          </div>
+        ) : (
+          <label
+            htmlFor="site-proof-file-input"
+            className="flex cursor-pointer flex-col items-center justify-center py-2.5"
+          >
+            <UploadCloud className="h-7 w-7 text-slate-400" strokeWidth={1.75} />
+            <span className="mt-2 text-xs font-semibold text-slate-800">
+              Take a site photo or select a file
+            </span>
+            <span className="mt-0.5 text-[11px] text-slate-500">
+              Works on mobile cameras even with weak site reception
+            </span>
+          </label>
+        )}
+      </div>
+
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          disabled={uploading || !selectedFile || !selectedMilestoneId}
+          className={`inline-flex min-h-[40px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-white transition disabled:opacity-50 ${
+            effectiveOnline
+              ? 'bg-emerald-600 hover:bg-emerald-700'
+              : 'bg-amber-600 hover:bg-amber-700'
+          }`}
+        >
+          {getUploadSubmitIcon(uploading, effectiveOnline)}
+          {effectiveOnline ? 'Upload Photo' : 'Save on Device'}
+        </button>
+      </div>
+    </form>
+  </section>
+);
+
+interface EvidenceGallerySectionProps {
+  milestones: Milestone[];
+  evidence: EvidenceFile[];
+  filterMilestoneId: number | 'all';
+  onFilterChange: (id: number | 'all') => void;
+  copiedId: number | null;
+  onOpenLightbox: (ev: EvidenceFile) => void;
+  onCopyId: (ev: EvidenceFile) => void;
+}
+
+const EvidenceGallerySection: React.FC<EvidenceGallerySectionProps> = ({
+  milestones,
+  evidence,
+  filterMilestoneId,
+  onFilterChange,
+  copiedId,
+  onOpenLightbox,
+  onCopyId,
+}) => (
+  <section className="space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h3 className="text-sm font-semibold text-slate-900 tabular-nums">
+        Project Gallery ({evidence.length})
+      </h3>
+
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => onFilterChange('all')}
+          className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+            filterMilestoneId === 'all'
+              ? 'bg-slate-900 text-white'
+              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          All Stages
+        </button>
+        {milestones.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => onFilterChange(m.id)}
+            className={`rounded-full px-3 py-1.5 text-xs font-medium transition tabular-nums ${
+              filterMilestoneId === m.id
+                ? 'bg-slate-900 text-white'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            Stage {m.sequence_no}
+          </button>
+        ))}
+      </div>
+    </div>
+
+    {evidence.length === 0 ? (
+      <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-xs text-slate-500">
+        No site photos uploaded for this stage yet.
+      </div>
+    ) : (
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {evidence.map((ev) => {
+          const milestone = milestones.find((m) => m.id === ev.milestone_id);
+          const stageNumber =
+            milestone?.sequence_no ?? ev.milestone_sequence_no ?? ev.milestone_id;
+          return (
+            <EvidenceGalleryCard
+              key={ev.id}
+              ev={ev}
+              stageNumber={stageNumber}
+              isCopied={copiedId === ev.id}
+              onOpenLightbox={onOpenLightbox}
+              onCopyId={onCopyId}
+            />
+          );
+        })}
+      </div>
+    )}
+  </section>
+);
+
+function resolveNextSelectedMilestone(
+  prev: number | null,
+  uploadableMilestones: Milestone[]
+): number | null {
+  if (prev && uploadableMilestones.some((m) => m.id === prev)) return prev;
+  return pickPreferredUploadMilestoneId(uploadableMilestones);
+}
+
+function resolveNextFilterMilestone(
+  prev: number | 'all',
+  milestones: Milestone[]
+): number | 'all' {
+  return prev !== 'all' && milestones.some((m) => m.id === prev) ? prev : 'all';
+}
+
+async function copyEvidenceCertificate(
+  ev: EvidenceFile,
+  onCopied: (id: number) => void,
+  onNotify: EvidenceVaultTabProps['onNotify']
+): Promise<void> {
+  const ok = await copyToClipboard(ev.sha256_hash);
+  if (!ok) {
+    onNotify('warning', 'Clipboard Unavailable', `Certificate ID: ${ev.sha256_hash}`);
+    return;
+  }
+  onCopied(ev.id);
+  onNotify('info', 'Certificate ID Copied', shortHash(ev.sha256_hash, 14, 10));
+}
+
+function detectSiteLocation(
+  onLocation: (note: string) => void,
+  onNotify: EvidenceVaultTabProps['onNotify']
+): void {
+  if (!navigator.geolocation) {
+    onNotify('warning', 'Location Unavailable', 'Enter your room or site location manually.');
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const lat = pos.coords.latitude.toFixed(5);
+      const lng = pos.coords.longitude.toFixed(5);
+      onLocation(`${lat}, ${lng} — Site Location Verified`);
+      onNotify('success', 'Location Captured', `${lat}, ${lng}`);
+    },
+    () => onNotify('info', 'Location Permission Declined', 'Using default site note.'),
+    { timeout: 6000 }
+  );
+}
+
+async function submitEvidenceUpload(ctx: UploadSubmissionContext): Promise<void> {
+  const capturedAt = new Date().toISOString();
+  const idempotencyKey = newIdempotencyKey();
+  const { file: preparedFile, compressed } = await compressLargeImageIfNeeded(ctx.selectedFile);
+  if (compressed) {
+    ctx.onNotify(
+      'info',
+      'Photo Optimized',
+      `Resized to ${formatBytes(preparedFile.size)} for fast upload.`
+    );
+  }
+
+  if (!ctx.effectiveOnline) {
+    await queuePreparedEvidence(
+      ctx,
+      preparedFile,
+      capturedAt,
+      idempotencyKey,
+      `${preparedFile.name} will upload automatically when your connection returns.`
+    );
+    return;
+  }
+  await uploadPreparedEvidenceOnline(ctx, preparedFile, capturedAt, idempotencyKey);
+}
+
 export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
   bundle,
   userId,
@@ -346,16 +791,9 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
   onNotify,
 }) => {
   const uploadableMilestones = bundle.milestones.filter((m) => m.status !== 'released');
-  const getPreferredUploadMilestoneId = (): number | null => {
-    if (initialMilestoneId && uploadableMilestones.some((m) => m.id === initialMilestoneId)) {
-      return initialMilestoneId;
-    }
-    const inProg = uploadableMilestones.find((m) => m.status === 'in_progress');
-    return inProg?.id ?? uploadableMilestones[0]?.id ?? null;
-  };
 
-  const [selectedMilestoneId, setSelectedMilestoneId] = useState<number | null>(
-    getPreferredUploadMilestoneId
+  const [selectedMilestoneId, setSelectedMilestoneId] = useState<number | null>(() =>
+    pickPreferredUploadMilestoneId(uploadableMilestones, initialMilestoneId)
   );
   const [filterMilestoneId, setFilterMilestoneId] = useState<number | 'all'>(
     initialMilestoneId ?? 'all'
@@ -371,35 +809,23 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setSelectedMilestoneId((prev) => {
-      if (prev && uploadableMilestones.some((m) => m.id === prev)) return prev;
-      return (
-        uploadableMilestones.find((m) => m.status === 'in_progress')?.id ??
-        uploadableMilestones[0]?.id ??
-        null
-      );
-    });
-    setFilterMilestoneId((prev) => {
-      if (prev === 'all') return 'all';
-      return bundle.milestones.some((m) => m.id === prev) ? prev : 'all';
-    });
+    setSelectedMilestoneId((prev) => resolveNextSelectedMilestone(prev, uploadableMilestones));
+    setFilterMilestoneId((prev) => resolveNextFilterMilestone(prev, bundle.milestones));
     setUploadError(null);
   }, [bundle.project.id, bundle.milestones]);
 
   useEffect(() => {
-    if (initialMilestoneId && bundle.milestones.some((m) => m.id === initialMilestoneId)) {
-      setFilterMilestoneId(initialMilestoneId);
-      if (uploadableMilestones.some((m) => m.id === initialMilestoneId)) {
-        setSelectedMilestoneId(initialMilestoneId);
-      }
+    if (!initialMilestoneId || !bundle.milestones.some((m) => m.id === initialMilestoneId)) return;
+    setFilterMilestoneId(initialMilestoneId);
+    if (uploadableMilestones.some((m) => m.id === initialMilestoneId)) {
+      setSelectedMilestoneId(initialMilestoneId);
     }
   }, [initialMilestoneId, bundle.milestones]);
 
   useEffect(() => {
-    if (autoFocusCamera && fileInputRef.current) {
-      fileInputRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      onCameraFocused?.();
-    }
+    if (!autoFocusCamera || !fileInputRef.current) return;
+    fileInputRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    onCameraFocused?.();
   }, [autoFocusCamera, onCameraFocused]);
 
   useEffect(() => {
@@ -421,62 +847,22 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxItem]);
 
-  const handleCopyCertificateId = async (ev: EvidenceFile) => {
-    const ok = await copyToClipboard(ev.sha256_hash);
-    if (ok) {
-      setCopiedId(ev.id);
-      onNotify('info', 'Certificate ID Copied', shortHash(ev.sha256_hash, 14, 10));
-      setTimeout(() => setCopiedId((prev) => (prev === ev.id ? null : prev)), 2000);
-    } else {
-      onNotify('warning', 'Clipboard Unavailable', `Certificate ID: ${ev.sha256_hash}`);
-    }
-  };
-
-  const handleDetectLocation = () => {
-    if (!navigator.geolocation) {
-      onNotify('warning', 'Location Unavailable', 'Enter your room or site location manually.');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = pos.coords.latitude.toFixed(5);
-        const lng = pos.coords.longitude.toFixed(5);
-        setGpsNote(`${lat}, ${lng} — Site Location Verified`);
-        onNotify('success', 'Location Captured', `${lat}, ${lng}`);
+  const handleCopyCertificateId = (ev: EvidenceFile) => {
+    void copyEvidenceCertificate(
+      ev,
+      (id) => {
+        setCopiedId(id);
+        setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 2000);
       },
-      () => {
-        onNotify('info', 'Location Permission Declined', 'Using default site note.');
-      },
-      { timeout: 6000 }
+      onNotify
     );
   };
+
+  const handleDetectLocation = () => detectSiteLocation(setGpsNote, onNotify);
 
   const clearSelectedInput = () => {
     setSelectedFile(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
-  const saveForOfflineSync = async (
-    preparedFile: File,
-    milestoneId: number,
-    milestoneTitle: string,
-    capturedAt: string,
-    idempotencyKey: string,
-    detail: string
-  ) => {
-    await enqueueOfflineEvidence({
-      userId,
-      projectId: bundle.project.id,
-      milestoneId,
-      milestoneTitle,
-      file: preparedFile,
-      gpsNote: gpsNote.trim(),
-      capturedAt,
-      idempotencyKey,
-    });
-    await onRefreshQueue();
-    clearSelectedInput();
-    onNotify('warning', 'Saved on Device', detail);
   };
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
@@ -489,7 +875,6 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
       onNotify('warning', 'Cannot Upload Photo', msg);
       return;
     }
-
     if (!selectedFile) {
       const msg = 'Take a photo or choose a JPEG, PNG, WebP, or PDF file first.';
       setUploadError(msg);
@@ -501,53 +886,22 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
     const milestoneTitle = milestone
       ? `Stage ${milestone.sequence_no} · ${milestone.title}`
       : `Stage #${selectedMilestoneId}`;
-    const capturedAt = new Date().toISOString();
-    const idempotencyKey = newIdempotencyKey();
 
     setUploading(true);
     try {
-      const { file: preparedFile, compressed } = await compressLargeImageIfNeeded(selectedFile);
-      if (compressed) {
-        onNotify('info', 'Photo Optimized', `Resized to ${formatBytes(preparedFile.size)} for fast upload.`);
-      }
-
-      if (!effectiveOnline) {
-        await saveForOfflineSync(
-          preparedFile,
-          selectedMilestoneId,
-          milestoneTitle,
-          capturedAt,
-          idempotencyKey,
-          `${preparedFile.name} will upload automatically when your connection returns.`
-        );
-        return;
-      }
-
-      try {
-        await api.uploadEvidence({
-          milestoneId: selectedMilestoneId,
-          file: preparedFile,
-          gpsNote: gpsNote.trim(),
-          capturedAt,
-          idempotencyKey,
-        });
-        onNotify('success', 'Site Photo Added', 'Verified original saved to your project timeline.');
-        clearSelectedInput();
-        await onRefreshProject();
-      } catch (err) {
-        if (err instanceof TypeError || !navigator.onLine) {
-          await saveForOfflineSync(
-            preparedFile,
-            selectedMilestoneId,
-            milestoneTitle,
-            capturedAt,
-            idempotencyKey,
-            'Connection dropped. Your photo will upload automatically once back online.'
-          );
-          return;
-        }
-        throw err;
-      }
+      await submitEvidenceUpload({
+        userId,
+        projectId: bundle.project.id,
+        milestoneId: selectedMilestoneId,
+        milestoneTitle,
+        selectedFile,
+        gpsNote,
+        effectiveOnline,
+        onRefreshQueue,
+        onRefreshProject,
+        onClearInput: clearSelectedInput,
+        onNotify,
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'This file type is not supported.';
       setUploadError(msg);
@@ -567,18 +921,7 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
     filterMilestoneId === 'all'
       ? bundle.evidence
       : bundle.evidence.filter((e) => e.milestone_id === filterMilestoneId);
-
   const canUpload = userRole === 'contractor' || userRole === 'client';
-  let submitIcon: React.ReactNode;
-  if (uploading) {
-    submitIcon = (
-      <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-    );
-  } else if (effectiveOnline) {
-    submitIcon = <Camera className="h-4 w-4" strokeWidth={1.75} />;
-  } else {
-    submitIcon = <CloudOff className="h-4 w-4" strokeWidth={1.75} />;
-  }
 
   return (
     <div className="space-y-6">
@@ -621,166 +964,30 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 lg:col-span-8">
-            <h3 className="text-sm font-semibold text-slate-900">Add Site Photo or Document</h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              JPEG, PNG, WebP, or PDF up to 5 MB · Saves automatically on device if offline
-            </p>
-
-            {uploadError && (
-              <div
-                role="alert"
-                className="mt-3.5 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
-              >
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" strokeWidth={1.75} />
-                <span>{uploadError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleUploadSubmit} className="mt-4 space-y-4">
-              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="evidence-milestone-select"
-                    className="block text-xs font-semibold text-slate-700"
-                  >
-                    Milestone Stage
-                  </label>
-                  <select
-                    id="evidence-milestone-select"
-                    disabled={uploadableMilestones.length === 0}
-                    value={selectedMilestoneId ?? ''}
-                    onChange={(e) =>
-                      setSelectedMilestoneId(e.target.value ? Number(e.target.value) : null)
-                    }
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-900 outline-none focus:border-emerald-500 disabled:bg-slate-100 disabled:text-slate-500"
-                  >
-                    {uploadableMilestones.length === 0 ? (
-                      <option value="">No open stages available</option>
-                    ) : (
-                      bundle.milestones.map((m) => (
-                        <option key={m.id} value={m.id} disabled={m.status === 'released'}>
-                          Stage {m.sequence_no} · {m.title}
-                          {m.status === 'released' ? ' (completed)' : ''}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between">
-                    <label
-                      htmlFor="evidence-gps-input"
-                      className="block text-xs font-semibold text-slate-700"
-                    >
-                      Location Note
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleDetectLocation}
-                      className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800"
-                    >
-                      Use current location
-                    </button>
-                  </div>
-                  <div className="relative mt-1">
-                    <MapPin
-                      className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-                      strokeWidth={1.75}
-                    />
-                    <input
-                      id="evidence-gps-input"
-                      type="text"
-                      value={gpsNote}
-                      onChange={(e) => setGpsNote(e.target.value)}
-                      placeholder="Room, floor, or site note"
-                      className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/50 p-4 text-center transition hover:border-emerald-400">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*,application/pdf"
-                  capture="environment"
-                  onChange={(e) => {
-                    setUploadError(null);
-                    setSelectedFile(e.target.files?.[0] ?? null);
-                  }}
-                  className="sr-only"
-                  id="site-proof-file-input"
-                />
-                {selectedFile ? (
-                  <div className="flex flex-wrap items-center justify-between gap-3 text-left">
-                    <div className="flex items-center gap-3 min-w-0">
-                      {previewUrl ? (
-                        <img
-                          src={previewUrl}
-                          alt="Selected upload preview"
-                          className="h-14 w-14 rounded-lg object-cover ring-1 ring-slate-200"
-                        />
-                      ) : (
-                        <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-slate-200 text-slate-600">
-                          <FileText className="h-6 w-6" strokeWidth={1.75} />
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-slate-900">
-                          {selectedFile.name}
-                        </div>
-                        <div className="text-[11px] text-slate-500 tabular-nums">
-                          {formatBytes(selectedFile.size)}
-                        </div>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedFile(null);
-                        setUploadError(null);
-                        if (fileInputRef.current) fileInputRef.current.value = '';
-                      }}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                    >
-                      Replace
-                    </button>
-                  </div>
-                ) : (
-                  <label
-                    htmlFor="site-proof-file-input"
-                    className="flex cursor-pointer flex-col items-center justify-center py-2.5"
-                  >
-                    <UploadCloud className="h-7 w-7 text-slate-400" strokeWidth={1.75} />
-                    <span className="mt-2 text-xs font-semibold text-slate-800">
-                      Take a site photo or select a file
-                    </span>
-                    <span className="mt-0.5 text-[11px] text-slate-500">
-                      Works on mobile cameras even with weak site reception
-                    </span>
-                  </label>
-                )}
-              </div>
-
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={uploading || !selectedFile || !selectedMilestoneId}
-                  className={`inline-flex min-h-[38px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-white transition disabled:opacity-50 ${
-                    effectiveOnline
-                      ? 'bg-emerald-600 hover:bg-emerald-700'
-                      : 'bg-amber-600 hover:bg-amber-700'
-                  }`}
-                >
-                  {submitIcon}
-                  {effectiveOnline ? 'Upload Photo' : 'Save on Device'}
-                </button>
-              </div>
-            </form>
-          </section>
+          <EvidenceUploadSection
+            milestones={bundle.milestones}
+            uploadableMilestones={uploadableMilestones}
+            selectedMilestoneId={selectedMilestoneId}
+            onSelectMilestoneId={setSelectedMilestoneId}
+            gpsNote={gpsNote}
+            onChangeGpsNote={setGpsNote}
+            onDetectLocation={handleDetectLocation}
+            fileInputRef={fileInputRef}
+            selectedFile={selectedFile}
+            previewUrl={previewUrl}
+            onSelectFile={(file) => {
+              setUploadError(null);
+              setSelectedFile(file);
+            }}
+            onClearFile={() => {
+              clearSelectedInput();
+              setUploadError(null);
+            }}
+            uploading={uploading}
+            uploadError={uploadError}
+            effectiveOnline={effectiveOnline}
+            onSubmit={handleUploadSubmit}
+          />
 
           <OfflineQueuePanel
             queuedItems={queuedItems}
@@ -797,67 +1004,17 @@ export const EvidenceVaultTab: React.FC<EvidenceVaultTabProps> = ({
       )}
 
       {/* Clean Photo Gallery — Borderless Rounded Photography, Quiet Captions Underneath */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-slate-900 tabular-nums">
-            Project Gallery ({filteredEvidence.length})
-          </h3>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setFilterMilestoneId('all')}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
-                filterMilestoneId === 'all'
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              All Stages
-            </button>
-            {bundle.milestones.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setFilterMilestoneId(m.id)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium transition tabular-nums ${
-                  filterMilestoneId === m.id
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                Stage {m.sequence_no}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {filteredEvidence.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-xs text-slate-500">
-            No site photos uploaded for this stage yet.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredEvidence.map((ev) => {
-              const milestone = bundle.milestones.find((m) => m.id === ev.milestone_id);
-              const stageNumber =
-                milestone?.sequence_no ?? ev.milestone_sequence_no ?? ev.milestone_id;
-              return (
-                <EvidenceGalleryCard
-                  key={ev.id}
-                  ev={ev}
-                  stageNumber={stageNumber}
-                  isCopied={copiedId === ev.id}
-                  onOpenLightbox={setLightboxItem}
-                  onCopyId={(item) => {
-                    void handleCopyCertificateId(item);
-                  }}
-                />
-              );
-            })}
-          </div>
-        )}
-      </section>
+      <EvidenceGallerySection
+        milestones={bundle.milestones}
+        evidence={filteredEvidence}
+        filterMilestoneId={filterMilestoneId}
+        onFilterChange={setFilterMilestoneId}
+        copiedId={copiedId}
+        onOpenLightbox={setLightboxItem}
+        onCopyId={(item) => {
+          void handleCopyCertificateId(item);
+        }}
+      />
 
       {lightboxItem && (
         <EvidenceLightbox

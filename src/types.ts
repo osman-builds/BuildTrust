@@ -93,7 +93,7 @@ export interface EvidenceFile {
 
 export type RiskLevel = 'low' | 'medium' | 'high';
 
-export type ScopeFlagType = 'duplicate_item' | 'markup_anomaly' | 'out_of_scope' | string;
+export type ScopeFlagType = 'duplicate_item' | 'markup_anomaly' | 'out_of_scope';
 
 export interface ScopeReviewFlag {
   type: ScopeFlagType;
@@ -132,9 +132,11 @@ export interface VariationOrder {
   ai_review?: AiScopeReview | null;
 }
 
+export type EscrowAccountCode = 'CLIENT_ESCROW' | 'CONTRACTOR_PAYABLE' | 'PLATFORM_HOLD';
+
 export interface EscrowAccountBalance {
   id?: number;
-  code: 'CLIENT_ESCROW' | 'CONTRACTOR_PAYABLE' | 'PLATFORM_HOLD' | string;
+  code: EscrowAccountCode;
   currency?: string;
   debit_cents: number;
   credit_cents: number;

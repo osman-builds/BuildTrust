@@ -29,6 +29,23 @@ const EXCLUDED_META_KEYS = new Set([
   'to_status',
 ]);
 
+function formatMetaValue(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+    return `${value}`;
+  }
+  return JSON.stringify(value) ?? '';
+}
+
+function formatStateTransition(fromState: unknown, toState: unknown): string | null {
+  if (fromState === null || fromState === undefined || toState === null || toState === undefined) {
+    return null;
+  }
+  const fromStr = formatMetaValue(fromState);
+  const toStr = formatMetaValue(toState);
+  return fromStr && toStr ? `${fromStr} → ${toStr}` : null;
+}
+
 export const LedgerAuditTab: React.FC<LedgerAuditTabProps> = ({ bundle }) => {
   usePreferences();
   const { ledger, audit_logs, project } = bundle;
@@ -52,10 +69,10 @@ export const LedgerAuditTab: React.FC<LedgerAuditTabProps> = ({ bundle }) => {
   return (
     <div className="space-y-6">
       {/* Clean Mercury-Style Statement Summary */}
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-bold tracking-tight text-slate-900">Escrow Statements</h2>
               <span
                 className={`inline-flex items-center gap-1 text-xs font-semibold ${
@@ -75,7 +92,7 @@ export const LedgerAuditTab: React.FC<LedgerAuditTabProps> = ({ bundle }) => {
             </p>
           </div>
 
-          <div className="flex items-center gap-5 rounded-xl border border-slate-200/80 bg-slate-50/60 px-4 py-2.5">
+          <div className="flex w-full sm:w-auto items-center justify-around sm:justify-start gap-4 sm:gap-5 rounded-xl border border-slate-200/80 bg-slate-50/60 px-4 py-2.5">
             <div>
               <div className="text-[11px] text-slate-500">Total Debits</div>
               <div className="tabular-nums text-sm font-bold text-slate-900">
@@ -217,11 +234,11 @@ export const LedgerAuditTab: React.FC<LedgerAuditTabProps> = ({ bundle }) => {
             Activity History ({filteredLogs.length})
           </h3>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="no-scrollbar flex w-full sm:w-auto items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
             <button
               type="button"
               onClick={() => setAuditFilter('all')}
-              className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
+              className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium transition ${
                 auditFilter === 'all'
                   ? 'bg-slate-900 text-white'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
@@ -234,7 +251,7 @@ export const LedgerAuditTab: React.FC<LedgerAuditTabProps> = ({ bundle }) => {
                 key={prefix}
                 type="button"
                 onClick={() => setAuditFilter(prefix)}
-                className={`rounded-full px-3 py-1 text-[11px] font-medium capitalize transition ${
+                className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium capitalize transition ${
                   auditFilter === prefix
                     ? 'bg-slate-900 text-white'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
@@ -257,10 +274,10 @@ export const LedgerAuditTab: React.FC<LedgerAuditTabProps> = ({ bundle }) => {
                 log.meta?.evidence_sha256;
               const shaHash = typeof shaHashRaw === 'string' && shaHashRaw ? shaHashRaw : null;
 
-              const fromState = log.meta?.from ?? log.meta?.from_status;
-              const toState = log.meta?.to ?? log.meta?.to_status;
-              const fromTo =
-                fromState && toState ? `${String(fromState)} → ${String(toState)}` : null;
+              const fromTo = formatStateTransition(
+                log.meta?.from ?? log.meta?.from_status,
+                log.meta?.to ?? log.meta?.to_status
+              );
 
               return (
                 <div
@@ -270,7 +287,7 @@ export const LedgerAuditTab: React.FC<LedgerAuditTabProps> = ({ bundle }) => {
                   <div className="min-w-0 flex-1 max-w-full space-y-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="font-semibold text-slate-900 capitalize">
-                        {log.action.replace(/[._]/g, ' ')}
+                        {log.action.replaceAll(/[._]/g, ' ')}
                       </span>
                       {fromTo && (
                         <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700">
@@ -305,8 +322,7 @@ export const LedgerAuditTab: React.FC<LedgerAuditTabProps> = ({ bundle }) => {
                               key={k}
                               className="max-w-full break-all rounded-md bg-slate-50 px-2 py-0.5 text-[10px] text-slate-600 border border-slate-200/70"
                             >
-                              {k.replaceAll('_', ' ')}:{' '}
-                              {typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                              {k.replaceAll('_', ' ')}: {formatMetaValue(v)}
                             </span>
                           ))}
                       </div>

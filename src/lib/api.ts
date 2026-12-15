@@ -179,13 +179,30 @@ export function sanitizeAppUrl(url: unknown, fallback: string): string {
   return fallback;
 }
 
+function toStr(val: unknown, fallback = ''): string {
+  if (typeof val === 'string') return val;
+  if (typeof val === 'number' || typeof val === 'boolean' || typeof val === 'bigint') {
+    return `${val}`;
+  }
+  return fallback;
+}
+
+function toOptionalStr(val: unknown): string | undefined {
+  const str = toStr(val);
+  return str || undefined;
+}
+
+function toNullableStr(val: unknown): string | null {
+  return toOptionalStr(val) ?? null;
+}
+
 function sanitizeUser(raw: Record<string, unknown>): User {
-  const role = String(raw.role ?? 'client') as UserRole;
+  const role = toStr(raw.role, 'client') as UserRole;
   const fallbackAvatar = defaultAvatarForRole(role);
   return {
     id: Number(raw.id),
-    name: String(raw.name ?? ''),
-    email: String(raw.email ?? ''),
+    name: toStr(raw.name),
+    email: toStr(raw.email),
     role,
     avatar_url: sanitizeAppUrl(raw.avatar_url, fallbackAvatar),
   };
@@ -197,13 +214,13 @@ function normalizeScopeReview(raw: Record<string, unknown> | null | undefined): 
   return {
     id: Number(raw.id ?? 0),
     variation_order_id: Number(raw.variation_order_id ?? 0),
-    provider: String(raw.provider ?? 'Cloudflare Workers AI'),
-    model: String(raw.model ?? '@cf/meta/llama-3.3-70b-instruct-fp8-fast'),
-    risk_level: String(raw.risk_level ?? 'medium').toLowerCase() as AiScopeReview['risk_level'],
+    provider: toStr(raw.provider, 'Cloudflare Workers AI'),
+    model: toStr(raw.model, '@cf/meta/llama-3.3-70b-instruct-fp8-fast'),
+    risk_level: toStr(raw.risk_level, 'medium').toLowerCase() as AiScopeReview['risk_level'],
     flags: Array.isArray(flags) ? flags : [],
-    summary: String(raw.summary ?? ''),
+    summary: toStr(raw.summary),
     raw_verified: raw.raw_verified !== undefined ? Boolean(raw.raw_verified) : true,
-    created_at: String(raw.created_at ?? new Date().toISOString()),
+    created_at: toStr(raw.created_at, new Date().toISOString()),
   };
 }
 
@@ -217,14 +234,14 @@ function normalizeVariationOrder(raw: Record<string, unknown>): VariationOrder {
     project_id: Number(raw.project_id),
     milestone_id:
       raw.milestone_id !== null && raw.milestone_id !== undefined ? Number(raw.milestone_id) : null,
-    vo_number: String(raw.vo_number ?? `VO-${raw.id}`),
-    title: String(raw.title ?? ''),
-    line_items_text: String(raw.line_items_text ?? ''),
+    vo_number: toStr(raw.vo_number, `VO-${toStr(raw.id)}`),
+    title: toStr(raw.title),
+    line_items_text: toStr(raw.line_items_text),
     requested_cents: Number(raw.requested_cents ?? 0),
-    status: String(raw.status ?? 'awaiting_client') as VariationOrder['status'],
-    client_note: raw.client_note ? String(raw.client_note) : null,
-    created_at: String(raw.created_at ?? ''),
-    decided_at: raw.decided_at ? String(raw.decided_at) : null,
+    status: toStr(raw.status, 'awaiting_client') as VariationOrder['status'],
+    client_note: toNullableStr(raw.client_note),
+    created_at: toStr(raw.created_at),
+    decided_at: toNullableStr(raw.decided_at),
     ai_review: normalizeScopeReview(reviewRaw),
   };
 }
@@ -235,28 +252,28 @@ function normalizeEvidence(raw: Record<string, unknown>): EvidenceFile {
   return {
     id,
     milestone_id: Number(raw.milestone_id),
-    milestone_title: raw.milestone_title ? String(raw.milestone_title) : undefined,
+    milestone_title: toOptionalStr(raw.milestone_title),
     milestone_sequence_no:
       raw.milestone_sequence_no !== undefined && raw.milestone_sequence_no !== null
         ? Number(raw.milestone_sequence_no)
         : undefined,
     uploaded_by: Number(raw.uploaded_by ?? 0),
-    uploader_name: raw.uploader_name ? String(raw.uploader_name) : undefined,
-    uploader_role: raw.uploader_role ? (String(raw.uploader_role) as UserRole) : undefined,
+    uploader_name: toOptionalStr(raw.uploader_name),
+    uploader_role: toOptionalStr(raw.uploader_role) as UserRole | undefined,
     uploader_avatar: raw.uploader_avatar
       ? sanitizeAppUrl(raw.uploader_avatar, '/images/avatar-contractor.jpg')
       : null,
-    original_name: String(raw.original_name ?? 'site-evidence.jpg'),
-    mime_type: String(raw.mime_type ?? 'image/jpeg'),
+    original_name: toStr(raw.original_name, 'site-evidence.jpg'),
+    mime_type: toStr(raw.mime_type, 'image/jpeg'),
     size_bytes: Number(raw.size_bytes ?? 0),
-    sha256_hash: String(raw.sha256_hash ?? ''),
-    captured_at: raw.captured_at ? String(raw.captured_at) : null,
-    gps_note: raw.gps_note ? String(raw.gps_note) : null,
+    sha256_hash: toStr(raw.sha256_hash),
+    captured_at: toNullableStr(raw.captured_at),
+    gps_note: toNullableStr(raw.gps_note),
     signed_url: sanitizeAppUrl(raw.signed_url ?? raw.preview_image_url, fallbackUrl),
     preview_image_url: raw.preview_image_url
       ? sanitizeAppUrl(raw.preview_image_url, '/images/site-demolition.jpg')
       : null,
-    created_at: String(raw.created_at ?? ''),
+    created_at: toStr(raw.created_at),
   };
 }
 
@@ -287,7 +304,7 @@ function normalizeLedgerAccounts(
       const sums = accTotals.get(code) ?? { debit: 0, credit: 0 };
       return {
         code,
-        currency: String(raw?.currency ?? 'EUR'),
+        currency: toStr(raw?.currency, 'EUR'),
         debit_cents: sums.debit,
         credit_cents: sums.credit,
         balance_cents: Number(balancesObj[code] ?? 0),
@@ -297,8 +314,8 @@ function normalizeLedgerAccounts(
   if (Array.isArray(raw?.accounts)) {
     return (raw.accounts as Record<string, unknown>[]).map((a) => ({
       id: a.id !== undefined ? Number(a.id) : undefined,
-      code: String(a.code ?? ''),
-      currency: String(a.currency ?? 'EUR'),
+      code: toStr(a.code, 'CLIENT_ESCROW') as EscrowAccountBalance['code'],
+      currency: toStr(a.currency, 'EUR'),
       debit_cents: Number(a.debit_cents ?? a.total_debit_cents ?? 0),
       credit_cents: Number(a.credit_cents ?? a.total_credit_cents ?? 0),
       balance_cents: Number(a.balance_cents ?? 0),
@@ -315,14 +332,14 @@ function normalizeLedger(raw: Record<string, unknown> | null | undefined): Ledge
     return {
       id: Number(e.id),
       project_id: Number(e.project_id ?? 0),
-      reference: String(e.reference ?? ''),
-      idempotency_key: String(e.idempotency_key ?? ''),
-      description: String(e.description ?? ''),
-      posted_at: String(e.posted_at ?? ''),
+      reference: toStr(e.reference),
+      idempotency_key: toStr(e.idempotency_key),
+      description: toStr(e.description),
+      posted_at: toStr(e.posted_at),
       lines: linesRaw.map((l) => ({
         id: l.id !== undefined ? Number(l.id) : undefined,
         account_id: l.account_id !== undefined ? Number(l.account_id) : undefined,
-        account_code: String(l.account_code ?? l.code ?? ''),
+        account_code: toStr(l.account_code ?? l.code),
         debit_cents: Number(l.debit_cents ?? 0),
         credit_cents: Number(l.credit_cents ?? 0),
       })),
@@ -381,15 +398,15 @@ function normalizeAuditLogs(rawList: unknown): AuditLog[] {
     id: Number(a.id),
     project_id: a.project_id !== null && a.project_id !== undefined ? Number(a.project_id) : null,
     actor_id: a.actor_id !== null && a.actor_id !== undefined ? Number(a.actor_id) : null,
-    actor_name: a.actor_name ? String(a.actor_name) : null,
-    actor_role: a.actor_role ? (String(a.actor_role) as UserRole) : null,
-    actor_avatar: a.actor_avatar ? String(a.actor_avatar) : null,
-    action: String(a.action ?? ''),
-    subject_type: String(a.subject_type ?? ''),
-    subject_id: a.subject_id !== null && a.subject_id !== undefined ? String(a.subject_id) : null,
-    ip_address: a.ip_address ? String(a.ip_address) : null,
+    actor_name: toNullableStr(a.actor_name),
+    actor_role: toNullableStr(a.actor_role) as UserRole | null,
+    actor_avatar: toNullableStr(a.actor_avatar),
+    action: toStr(a.action),
+    subject_type: toStr(a.subject_type),
+    subject_id: a.subject_id !== null && a.subject_id !== undefined ? toStr(a.subject_id) : null,
+    ip_address: toNullableStr(a.ip_address),
     meta: parseJsonSafe<Record<string, unknown>>(a.meta ?? a.meta_json, {}),
-    created_at: String(a.created_at ?? ''),
+    created_at: toStr(a.created_at),
   }));
 }
 
@@ -401,7 +418,7 @@ export const api = {
       });
       const rawUser = res.user as Record<string, unknown> | undefined;
       if (!rawUser) return null;
-      const token = String(res.csrf_token ?? res.csrfToken ?? '');
+      const token = toStr(res.csrf_token ?? res.csrfToken);
       setCsrfToken(token || null);
       return { user: sanitizeUser(rawUser), csrf_token: token };
     } catch (err) {
@@ -420,7 +437,7 @@ export const api = {
       body: { email, password },
       skipCsrf: true,
     });
-    const token = String(res.csrf_token ?? res.csrfToken ?? '');
+    const token = toStr(res.csrf_token ?? res.csrfToken);
     setCsrfToken(token || null);
     return {
       user: sanitizeUser((res.user ?? {}) as Record<string, unknown>),
@@ -442,7 +459,7 @@ export const api = {
       body: payload,
       skipCsrf: true,
     });
-    const token = String(res.csrf_token ?? res.csrfToken ?? '');
+    const token = toStr(res.csrf_token ?? res.csrfToken);
     setCsrfToken(token || null);
     const activeProjectId =
       typeof res.active_project_id === 'number' ? res.active_project_id : undefined;
@@ -467,7 +484,7 @@ export const api = {
       body: params,
       skipCsrf: true,
     });
-    const token = String(res.csrf_token ?? res.csrfToken ?? '');
+    const token = toStr(res.csrf_token ?? res.csrfToken);
     setCsrfToken(token || null);
     return {
       user: sanitizeUser((res.user ?? {}) as Record<string, unknown>),
@@ -537,22 +554,22 @@ export const api = {
     const rawProject = (detailRes.project ?? detailRes) as Record<string, unknown>;
     const project: ProjectSummary = {
       ...(rawProject as unknown as ProjectSummary),
-      currency: String(rawProject.currency ?? 'EUR'),
+      currency: toStr(rawProject.currency, 'EUR'),
       cover_image_url: sanitizeAppUrl(rawProject.cover_image_url, '/images/hero-renovation.jpg'),
     };
     const myRole = (detailRes.my_role ?? project.my_role ?? 'client') as UserRole;
     const rawMembers = (detailRes.members ?? []) as Array<Record<string, unknown>>;
     const members: ProjectMember[] = rawMembers.map((m) => {
-      const mRole = String(m.role ?? 'client') as UserRole;
+      const mRole = toStr(m.role, 'client') as UserRole;
       const fallbackAvatar = defaultAvatarForRole(mRole);
       return {
         id: Number(m.id ?? m.user_id ?? 0),
         user_id: Number(m.user_id ?? m.id ?? 0),
-        name: String(m.name ?? ''),
-        email: String(m.email ?? ''),
+        name: toStr(m.name),
+        email: toStr(m.email),
         role: mRole,
         avatar_url: sanitizeAppUrl(m.avatar_url, fallbackAvatar),
-        joined_at: m.joined_at ? String(m.joined_at) : undefined,
+        joined_at: toOptionalStr(m.joined_at),
       };
     });
     const boqItems = (detailRes.boq_items ?? detailRes.boq ?? []) as BoqItem[];
