@@ -648,32 +648,36 @@ async function seedHubMilestonesAndLedger(
     .all<{ id: number; sequence_no: number; amount_cents: number; title: string; status: string }>();
 
   const mRows = milestoneRows.results || [];
+  const evidenceStmts: D1PreparedStatement[] = [];
+  const escrowEntries: Array<Parameters<typeof postEscrowEntry>[1]> = [];
+
   for (const mRow of mRows) {
     const spec = preset.milestones.find((s) => s.sequenceNo === mRow.sequence_no);
     if (spec?.photoUrl) {
       const storageKey = `seed/hub-${preset.id}/m${mRow.sequence_no}-${mRow.id}.jpg`;
-      await db
-        .prepare(
-          `INSERT OR IGNORE INTO evidence_files
-            (milestone_id, uploaded_by, storage_key, original_name, mime_type, size_bytes, sha256_hash, captured_at, gps_note, preview_image_url, created_at)
-           VALUES (?, ?, ?, ?, 'image/jpeg', 32400, ?, ?, ?, ?, ?)`
-        )
-        .bind(
-          mRow.id,
-          contractorId,
-          storageKey,
-          spec.photoName ?? `${preset.id}-stage-${mRow.sequence_no}.jpg`,
-          `${preset.id.padEnd(16, '0')}a1b2c3d4e5f60718293a4b5c6d7e8f01a2b3c4d5e6f70819`,
-          nowIso,
-          `${preset.siteAddress} — ${spec.title}`,
-          spec.photoUrl,
-          nowIso
-        )
-        .run();
+      evidenceStmts.push(
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO evidence_files
+              (milestone_id, uploaded_by, storage_key, original_name, mime_type, size_bytes, sha256_hash, captured_at, gps_note, preview_image_url, created_at)
+             VALUES (?, ?, ?, ?, 'image/jpeg', 32400, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            mRow.id,
+            contractorId,
+            storageKey,
+            spec.photoName ?? `${preset.id}-stage-${mRow.sequence_no}.jpg`,
+            `${preset.id.padEnd(16, '0')}a1b2c3d4e5f60718293a4b5c6d7e8f01a2b3c4d5e6f70819`,
+            nowIso,
+            `${preset.siteAddress} — ${spec.title}`,
+            spec.photoUrl,
+            nowIso
+          )
+      );
     }
 
     if (mRow.status === 'released' || mRow.status === 'submitted' || mRow.status === 'in_progress') {
-      await postEscrowEntry(db, {
+      escrowEntries.push({
         projectId,
         reference: `JRN-${preset.code}-F${mRow.sequence_no}`,
         idempotencyKey: `hub-seed-fund-${preset.code}-m${mRow.sequence_no}`,
@@ -686,7 +690,7 @@ async function seedHubMilestonesAndLedger(
     }
 
     if (mRow.status === 'released') {
-      await postEscrowEntry(db, {
+      escrowEntries.push({
         projectId,
         reference: `JRN-${preset.code}-R${mRow.sequence_no}`,
         idempotencyKey: `hub-seed-release-${preset.code}-m${mRow.sequence_no}`,
@@ -698,6 +702,14 @@ async function seedHubMilestonesAndLedger(
       });
     }
   }
+
+  if (evidenceStmts.length > 0) {
+    await db.batch(evidenceStmts);
+  }
+  await escrowEntries.reduce<Promise<unknown>>(
+    (chain, entry) => chain.then(() => postEscrowEntry(db, entry)),
+    Promise.resolve()
+  );
   return mRows[1]?.id ?? null;
 }
 

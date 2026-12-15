@@ -180,7 +180,7 @@ export function validateEvidenceUpload(
     }
   }
 
-  const ext = segments[segments.length - 1];
+  const ext = segments.at(-1) ?? '';
 
   // Check leading 4 KB for script/HTML/SVG/PHP polyglot markers
   const headText = new TextDecoder('utf-8', { fatal: false, ignoreBOM: false }).decode(
@@ -311,7 +311,7 @@ export async function readEvidenceBytes(
     .bind(evidence.id)
     .first<{ content_base64: string }>();
 
-  if (blobRow && blobRow.content_base64) {
+  if (blobRow?.content_base64) {
     return base64Decode(blobRow.content_base64);
   }
 

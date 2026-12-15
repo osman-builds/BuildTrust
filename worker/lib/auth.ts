@@ -110,7 +110,7 @@ export const attachAuthContext: MiddlewareHandler<AppBindings> = async (c, next)
   const cookies = parseCookieHeader(c.req.header('cookie'));
   const authHeader = c.req.header('authorization');
   const bearerToken =
-    authHeader && authHeader.toLowerCase().startsWith('bearer ')
+    authHeader?.toLowerCase().startsWith('bearer ')
       ? authHeader.slice(7).trim()
       : null;
 

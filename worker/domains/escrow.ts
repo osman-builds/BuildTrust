@@ -1,4 +1,4 @@
-import type { EscrowAccountCode, SupportedCurrency } from '../types';
+import type { EscrowAccountCode } from '../types';
 
 export const MAX_SAFE_MONEY_CENTS = 1_000_000_000; // 10,000,000.00 currency units cap
 
@@ -110,7 +110,7 @@ export function validateEscrowLines(lines: EscrowLineInput[]): {
 export async function ensureProjectEscrowAccounts(
   db: D1Database,
   projectId: number,
-  currency: SupportedCurrency | string = 'EUR'
+  currency = 'EUR'
 ): Promise<Map<EscrowAccountCode, number>> {
   const codes: EscrowAccountCode[] = [
     'PLATFORM_HOLD',

@@ -269,10 +269,6 @@ export const SEED_STATEMENTS: string[] = [
 ];
 
 export async function initializeAndSeedDatabase(db: D1Database): Promise<void> {
-  for (const sql of SCHEMA_STATEMENTS) {
-    await db.prepare(sql).run();
-  }
-  for (const sql of SEED_STATEMENTS) {
-    await db.prepare(sql).run();
-  }
+  await db.batch(SCHEMA_STATEMENTS.map((sql) => db.prepare(sql)));
+  await db.batch(SEED_STATEMENTS.map((sql) => db.prepare(sql)));
 }

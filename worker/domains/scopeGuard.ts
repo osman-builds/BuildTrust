@@ -165,21 +165,27 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
   return null;
 }
 
+function readText(val: unknown, fallback = ''): string {
+  if (typeof val === 'string') return val;
+  if (typeof val === 'number' || typeof val === 'boolean') return `${val}`;
+  return fallback;
+}
+
 function normalizeRawFlag(
   item: unknown,
   validBoqCodes: Set<string>
 ): ScopeGuardFlag | null {
   if (!item || typeof item !== 'object') return null;
   const rec = item as Record<string, unknown>;
-  const type = String(rec.type || '').toLowerCase() as ScopeGuardFlag['type'];
-  const severity = String(rec.severity || 'medium').toLowerCase() as RiskLevel;
+  const type = readText(rec.type).toLowerCase() as ScopeGuardFlag['type'];
+  const severity = (readText(rec.severity) || 'medium').toLowerCase() as RiskLevel;
   const rawCode =
     typeof rec.boq_item_code === 'string' && rec.boq_item_code.trim()
       ? rec.boq_item_code.trim().toUpperCase()
       : null;
   const boqCode = rawCode && validBoqCodes.has(rawCode) ? rawCode : null;
-  const title = String(rec.title || '').trim().slice(0, 140);
-  const detail = String(rec.detail || '').trim().slice(0, 450);
+  const title = readText(rec.title).trim().slice(0, 140);
+  const detail = readText(rec.detail).trim().slice(0, 450);
 
   if (!VALID_FLAG_TYPES.has(type) || !VALID_RISK_LEVELS.has(severity) || !title || !detail) {
     return null;
@@ -217,7 +223,7 @@ export function validateAndNormalizeAiOutput(
   validBoqCodes: Set<string>,
   promptInjectionDetected: boolean
 ): { risk_level: RiskLevel; summary: string; flags: ScopeGuardFlag[] } | null {
-  const rawRisk = String(rawObj.risk_level || '').toLowerCase() as RiskLevel;
+  const rawRisk = readText(rawObj.risk_level).toLowerCase() as RiskLevel;
   const rawSummary = typeof rawObj.summary === 'string' ? rawObj.summary.trim() : '';
   const rawFlags = Array.isArray(rawObj.flags) ? rawObj.flags : null;
 
@@ -394,8 +400,10 @@ export function runHeuristicScopeGuard(
 
   const boqByCode = new Map(boqItems.map((b) => [b.item_code.toUpperCase(), b]));
   const flaggedCodes = new Set<string>();
-  flags.push(...collectPresetOverlapFlags(boqByCode, combined, currency, flaggedCodes));
-  flags.push(...collectDynamicOverlapFlags(boqItems, combined, flaggedCodes));
+  flags.push(
+    ...collectPresetOverlapFlags(boqByCode, combined, currency, flaggedCodes),
+    ...collectDynamicOverlapFlags(boqItems, combined, flaggedCodes)
+  );
 
   if (
     /surcharge|urgency|express|markup|weekend|overtime|30%|40%|50%/i.test(combined) ||
