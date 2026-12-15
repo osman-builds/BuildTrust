@@ -224,7 +224,7 @@ const AccountDropdown: React.FC<AccountDropdownProps> = ({
       />
       <div
         role="menu"
-        className="absolute right-0 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl ring-1 ring-slate-900/5 z-40"
+        className="absolute right-0 mt-2 w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border border-slate-200 bg-white p-2 shadow-xl ring-1 ring-slate-900/5 z-40"
       >
         <div className="px-2.5 py-2 border-b border-slate-100">
           <div className="text-xs font-semibold text-slate-900">{user.name}</div>
@@ -381,7 +381,7 @@ const AccountDropdown: React.FC<AccountDropdownProps> = ({
             className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
           >
             <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
-            Sign Out
+            Exit to Hub Picker
           </button>
         </div>
       </div>
@@ -502,10 +502,10 @@ export const AppShell: React.FC<AppShellProps> = ({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 md:pl-64">
+      <div className="flex-1 flex flex-col min-w-0 md:pl-64 overflow-x-clip">
         {/* Whisper-Quiet Slim Top Header */}
-        <header className="sticky top-0 z-20 flex h-15 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md sm:px-6">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="sticky top-0 z-20 flex h-14 sm:h-15 items-center justify-between gap-2 sm:gap-3 border-b border-slate-200/80 bg-white/95 px-3 backdrop-blur-md sm:px-6">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <div className="md:hidden shrink-0">
               <BrandLogo compact variant={isDark ? 'light' : 'dark'} />
             </div>
@@ -516,7 +516,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Only show offline / pending upload badge when offline or N > 0 */}
             {(!effectiveOnline || pendingSyncCount > 0) && (
               <button
@@ -533,7 +533,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     ? `Ready to upload: ${pendingSyncCount} items saved on device`
                     : 'Offline mode active'
                 }
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-900 transition hover:bg-amber-100"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-medium text-amber-900 transition hover:bg-amber-100"
               >
                 {renderSyncStatusIcon(isSyncing, effectiveOnline)}
                 <span className="tabular-nums whitespace-nowrap">
@@ -624,8 +624,78 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </header>
 
+        {/* 1-Click Portfolio Demo Role & Walkthrough Bar — locked grid alignment on small mobile */}
+        <div className="border-b border-slate-200/80 bg-white/95 px-3 py-2 sm:px-6">
+          <div className="mx-auto flex max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="hidden lg:inline-block shrink-0 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                Demo Role:
+              </span>
+              <div
+                role="group"
+                aria-label="Quick switch demo role"
+                className="grid w-full grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1 sm:inline-flex sm:w-auto"
+              >
+                {(
+                  [
+                    { id: 'client', label: 'Owner' },
+                    { id: 'contractor', label: 'Contractor' },
+                    { id: 'mediator', label: 'Mediator' },
+                  ] as Array<{ id: UserRole; label: string }>
+                ).map((r) => {
+                  const active = user.role === r.id;
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      aria-pressed={active}
+                      disabled={active}
+                      onClick={() => onSwitchRole(r.id)}
+                      className={`min-h-[32px] rounded-lg px-2.5 py-1 text-[11px] font-semibold transition sm:px-3 ${
+                        active
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
+                      }`}
+                    >
+                      {r.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 sm:justify-end">
+              <button
+                type="button"
+                onClick={() => onSelectTab('portfolio')}
+                className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  activeTab === 'portfolio'
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-500/50'
+                }`}
+              >
+                <Globe2 className="h-3.5 w-3.5 text-emerald-500 shrink-0" strokeWidth={1.75} />
+                <span>9 Global Hubs</span>
+              </button>
+              {(() => {
+                const idx = NAV_ITEMS.findIndex((item) => item.id === activeTab);
+                const nextItem = NAV_ITEMS[(idx + 1) % NAV_ITEMS.length];
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onSelectTab(nextItem.id)}
+                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-slate-800"
+                  >
+                    <span className="truncate">Next: {nextItem.shortLabel} →</span>
+                  </button>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+
         {/* Main Scrollable Content */}
-        <main className="flex-1 px-4 py-6 pb-24 sm:px-6 lg:px-8 md:pb-10 max-w-6xl w-full mx-auto">
+        <main className="flex-1 min-w-0 px-3 py-5 pb-24 sm:px-6 sm:py-6 lg:px-8 md:pb-10 max-w-6xl w-full mx-auto">
           {children}
         </main>
       </div>
@@ -645,22 +715,22 @@ export const AppShell: React.FC<AppShellProps> = ({
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => onSelectTab(item.id)}
-                className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold ${
+                className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[10px] font-semibold ${
                   active ? 'text-emerald-700' : 'text-slate-500'
                 }`}
               >
-                <Icon className="h-5 w-5" strokeWidth={1.75} />
-                {item.shortLabel}
+                <Icon className="h-5 w-5 shrink-0" strokeWidth={1.75} />
+                <span className="max-w-full truncate">{item.shortLabel}</span>
               </button>
             );
           })}
 
-          <div className="flex flex-col items-center -mt-3.5">
+          <div className="flex min-w-0 flex-col items-center -mt-3">
             <button
               type="button"
               aria-current={activeTab === 'evidence' ? 'page' : undefined}
               onClick={isContractor ? onQuickCameraCapture : () => onSelectTab('evidence')}
-              className={`flex h-11 w-11 items-center justify-center rounded-2xl text-white shadow-md ring-4 ring-white active:scale-95 transition ${
+              className={`flex h-10 w-10 items-center justify-center rounded-2xl text-white shadow-md ring-4 ring-white active:scale-95 transition ${
                 activeTab === 'evidence' ? 'bg-slate-900' : 'bg-emerald-600'
               }`}
               aria-label={isContractor ? 'Add site photo' : 'Open site photos'}
@@ -672,7 +742,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               )}
             </button>
             <span
-              className={`mt-1 text-[10px] font-semibold ${
+              className={`mt-1 max-w-full truncate text-[10px] font-semibold ${
                 activeTab === 'evidence' ? 'text-slate-900' : 'text-emerald-700'
               }`}
             >
@@ -689,12 +759,12 @@ export const AppShell: React.FC<AppShellProps> = ({
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => onSelectTab(item.id)}
-                className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 py-1 text-[10px] font-semibold ${
+                className={`flex min-h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1 text-[10px] font-semibold ${
                   active ? 'text-emerald-700' : 'text-slate-500'
                 }`}
               >
-                <Icon className="h-5 w-5" strokeWidth={1.75} />
-                {item.shortLabel}
+                <Icon className="h-5 w-5 shrink-0" strokeWidth={1.75} />
+                <span className="max-w-full truncate">{item.shortLabel}</span>
               </button>
             );
           })}
