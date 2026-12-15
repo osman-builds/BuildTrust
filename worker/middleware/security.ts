@@ -48,6 +48,9 @@ export const securityHeaders: MiddlewareHandler<AppBindings> = async (c, next) =
   c.header('X-Frame-Options', 'DENY');
   c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
   c.header('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=()');
+  c.header('Cross-Origin-Opener-Policy', 'same-origin');
+  c.header('Cross-Origin-Resource-Policy', 'same-origin');
+  c.header('X-Permitted-Cross-Domain-Policies', 'none');
   c.header('X-Request-Id', requestId);
   c.header('Server-Timing', `edge;dur=${durMs}`);
   if (c.req.path.startsWith('/api/')) {

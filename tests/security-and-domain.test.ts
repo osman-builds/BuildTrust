@@ -614,7 +614,10 @@ describe('BuildTrust Security Controls, AppSec Hardening & Domain Invariants', (
       const pay1Body = (await pay1.json()) as {
         journal_entry: { reference: string };
         payment_reference: string;
+        signature_header?: string;
       };
+      // Never expose internal HMAC webhook signature header in sandbox checkout response
+      expect(pay1Body.signature_header).toBeUndefined();
 
       const pay2 = await app.fetch(
         new Request('https://buildtrust.mysubshield.me/api/v1/sandbox/pay/4/checkout', {
@@ -1217,7 +1220,7 @@ describe('BuildTrust Security Controls, AppSec Hardening & Domain Invariants', (
         })
       ).toThrow();
 
-      // Health security headers
+      // Health security headers & zero internal topology leakage
       const healthRes = await app.fetch(
         new Request('https://buildtrust.mysubshield.me/api/v1/health'),
         harness.env
@@ -1229,9 +1232,23 @@ describe('BuildTrust Security Controls, AppSec Hardening & Domain Invariants', (
       expect(healthRes.headers.get('x-content-type-options')).toBe('nosniff');
       expect(healthRes.headers.get('x-frame-options')).toBe('DENY');
       expect(healthRes.headers.get('referrer-policy')).toBeTruthy();
+      expect(healthRes.headers.get('cross-origin-opener-policy')).toBe('same-origin');
+      expect(healthRes.headers.get('cross-origin-resource-policy')).toBe('same-origin');
       expect(healthRes.headers.get('strict-transport-security')).toContain(
         'max-age='
       );
+      const healthJson = (await healthRes.json()) as Record<string, unknown>;
+      expect(healthJson.status).toBe('ok');
+      expect(healthJson.storage_mode).toBeUndefined();
+      expect(healthJson.r2_enabled).toBeUndefined();
+      expect(healthJson.ai_enabled).toBeUndefined();
+
+      // Client sourcemaps must never be served
+      const mapRes = await app.fetch(
+        new Request('https://buildtrust.mysubshield.me/assets/index.js.map'),
+        harness.env
+      );
+      expect(mapRes.status).toBe(404);
 
       // SEC-13: /docs/api CSP MUST NOT allow 'unsafe-inline' in script-src & /docs/api.js serves JS
       const docsRes = await app.fetch(

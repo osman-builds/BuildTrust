@@ -75,6 +75,60 @@ import {
 const MAX_MONEY_CENTS = MAX_SAFE_MONEY_CENTS;
 const MAX_BOQ_QUANTITY = 1_000_000;
 const IDEMPOTENCY_KEY_REGEX = /^[\x21-\x7E]{1,128}$/;
+const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const ALLOWED_PAYMENT_METHODS = new Set([
+  'SEPA_INSTANT',
+  'SWIFT_WIRE',
+  'MOBILE_ESCROW',
+  'CARD_VISA',
+  'MockPay-SEPA',
+  'MockPay-SWIFT',
+]);
+
+function readString(raw: unknown, fallback = ''): string {
+  if (typeof raw === 'string') return raw;
+  if (typeof raw === 'number' || typeof raw === 'boolean') return `${raw}`;
+  return fallback;
+}
+
+function normalizeDueDate(raw: unknown): string | null {
+  if (!raw) return null;
+  const str = readString(raw).trim().slice(0, 32);
+  return ISO_DATE_REGEX.test(str) ? str : null;
+}
+
+function normalizePaymentMethod(raw: unknown): string {
+  const str = typeof raw === 'string' ? raw.trim() : '';
+  return ALLOWED_PAYMENT_METHODS.has(str) ? str : 'SEPA_INSTANT';
+}
+
+/**
+ * Privacy-preserving IP anonymizer for public portfolio production deployments:
+ * preserves RFC-5737 documentation fixtures (198.51.100.x, 203.0.113.x, 192.0.2.x)
+ * and masks real public visitor IPs to /24 (IPv4) or /48 (IPv6) so visitors switching
+ * to the Mediator demo role never see another visitor's exact IP address.
+ */
+function sanitizeAuditIp(ip: string, appEnv?: string): string {
+  const trimmed = (ip || '0.0.0.0').trim();
+  if (appEnv !== 'production') return trimmed;
+  if (
+    trimmed.startsWith('198.51.100.') ||
+    trimmed.startsWith('203.0.113.') ||
+    trimmed.startsWith('192.0.2.') ||
+    trimmed === '127.0.0.1'
+  ) {
+    return trimmed;
+  }
+  const v4 = trimmed.split('.');
+  if (v4.length === 4 && v4.every((part) => /^\d{1,3}$/.test(part))) {
+    return `${v4[0]}.${v4[1]}.${v4[2]}.0`;
+  }
+  if (trimmed.includes(':')) {
+    const groups = trimmed.split(':').slice(0, 3).join(':');
+    return `${groups}::`;
+  }
+  return '0.0.0.0';
+}
 const ALLOWED_SEED_PREVIEW_IMAGES: Record<string, string> = {
   '/images/hero-renovation.jpg': '/images/hero-renovation.jpg',
   '/images/site-demolition.jpg': '/images/site-demolition.jpg',
@@ -204,14 +258,14 @@ function validateProjectBoqItems(
 
   for (let i = 0; i < rawBoq.length; i++) {
     const item = rawBoq[i] as Record<string, unknown>;
-    const itemCode = String(item.item_code || `BOQ-${String(i + 1).padStart(2, '0')}`)
+    const itemCode = (readString(item.item_code) || `BOQ-${String(i + 1).padStart(2, '0')}`)
       .trim()
       .toUpperCase()
       .slice(0, 32);
-    const category = String(item.category || '').trim().slice(0, 100);
-    const description = String(item.description || '').trim().slice(0, 400);
+    const category = readString(item.category).trim().slice(0, 100);
+    const description = readString(item.description).trim().slice(0, 400);
     const quantity = Number(item.quantity);
-    const unit = String(item.unit || 'lump sum').trim().slice(0, 40);
+    const unit = (readString(item.unit) || 'lump sum').trim().slice(0, 40);
     const unitPriceCents = Number(item.unit_price_cents);
     const lineTotal = Math.round(quantity * unitPriceCents);
 
@@ -253,10 +307,10 @@ function validateProjectMilestones(
 
   for (let i = 0; i < rawMilestones.length; i++) {
     const ms = rawMilestones[i] as Record<string, unknown>;
-    const msTitle = String(ms.title || '').trim().slice(0, 160);
-    const msDesc = String(ms.description || '').trim().slice(0, 500);
+    const msTitle = readString(ms.title).trim().slice(0, 160);
+    const msDesc = readString(ms.description).trim().slice(0, 500);
     const amountCents = Number(ms.amount_cents);
-    const dueDate = ms.due_date ? String(ms.due_date).trim().slice(0, 32) : null;
+    const dueDate = normalizeDueDate(ms.due_date);
 
     if (
       msTitle.length < 3 ||
@@ -467,14 +521,11 @@ export function createApp() {
   // ---------------------------------------------------------------------------
   // System & OpenAPI Documentation
   // ---------------------------------------------------------------------------
+  // Minimal public health endpoint — never expose internal storage topology or runtime bindings
   app.get('/api/v1/health', (c) => {
     return c.json({
       status: 'ok',
       service: 'buildtrust-api',
-      app_env: c.env.APP_ENV || 'development',
-      ai_enabled: Boolean(c.env.AI),
-      r2_enabled: Boolean(c.env.EVIDENCE_BUCKET),
-      storage_mode: c.env.EVIDENCE_BUCKET ? 'r2' : 'd1_private_blobs',
       timestamp: new Date().toISOString(),
     });
   });
@@ -582,7 +633,7 @@ export function createApp() {
         action: 'auth.registered',
         subjectType: 'user',
         subjectId: created.id,
-        ipAddress: c.get('requestIp'),
+        ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
         meta: { role: created.role },
       });
 
@@ -599,7 +650,7 @@ export function createApp() {
     rateLimit({ bucket: 'auth_login', maxRequests: 15, windowSeconds: 60 }),
     async (c) => {
       const body = await c.req.json<{ email?: string; password?: string }>().catch(() => null);
-      if (!body || !body.email || !body.password) {
+      if (!body?.email || !body.password) {
         return c.json({ error: 'Email and password are required', code: 'BAD_REQUEST' }, 400);
       }
 
@@ -618,7 +669,7 @@ export function createApp() {
         await recordSecurityIncident(c.env.DB, {
           type: 'security.auth_failed',
           severity: 'medium',
-          ipAddress: c.get('requestIp'),
+          ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
           route: '/api/v1/auth/login',
           details: { reason: 'unknown_account' },
         });
@@ -631,7 +682,7 @@ export function createApp() {
           type: 'security.auth_failed',
           severity: 'medium',
           actorId: userRow.id,
-          ipAddress: c.get('requestIp'),
+          ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
           route: '/api/v1/auth/login',
           details: { reason: 'bad_password' },
         });
@@ -786,7 +837,7 @@ export function createApp() {
       await recordSecurityIncident(c.env.DB, {
         type: 'security.webhook_forgery_blocked',
         severity: 'high',
-        ipAddress: c.get('requestIp'),
+        ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
         route: '/api/v1/webhooks/mockpay',
         details: { reason: verification.reason || 'invalid_signature' },
       });
@@ -826,7 +877,7 @@ export function createApp() {
       const result = await processMockPayFunding(
         c.env.DB,
         payload,
-        c.get('requestIp')
+        sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV)
       );
       return c.json({
         ok: true,
@@ -957,7 +1008,12 @@ export function createApp() {
     return c.json({ projects: results });
   });
 
-  app.post('/api/v1/projects', requireAuth, requireCsrf, async (c) => {
+  app.post(
+    '/api/v1/projects',
+    requireAuth,
+    requireCsrf,
+    rateLimit({ bucket: 'project_create', maxRequests: 30, windowSeconds: 60, keyByUser: true }),
+    async (c) => {
     const user = c.get('user')!;
     const body = await c.req
       .json<{
@@ -1107,7 +1163,7 @@ export function createApp() {
       action: 'project.created',
       subjectType: 'project',
       subjectId: created.id,
-      ipAddress: c.get('requestIp'),
+      ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
       meta: {
         code: created.code,
         total_contract_cents: created.total_contract_cents,
@@ -1128,7 +1184,12 @@ export function createApp() {
     );
   });
 
-  app.post('/api/v1/projects/:id/boq', requireAuth, requireCsrf, async (c) => {
+  app.post(
+    '/api/v1/projects/:id/boq',
+    requireAuth,
+    requireCsrf,
+    rateLimit({ bucket: 'boq_write', maxRequests: 30, windowSeconds: 60, keyByUser: true }),
+    async (c) => {
     const projectId = parsePositiveInt(c.req.param('id'));
     const guard = await requireProjectMember(c, projectId, ['client', 'contractor']);
     if (!guard.ok) return guard.response;
@@ -1211,7 +1272,7 @@ export function createApp() {
       action: 'boq.item_added',
       subjectType: 'boq_item',
       subjectId: inserted.id,
-      ipAddress: c.get('requestIp'),
+      ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
       meta: {
         item_code: inserted.item_code,
         category: inserted.category,
@@ -1265,7 +1326,7 @@ export function createApp() {
       action: 'boq.locked',
       subjectType: 'project',
       subjectId: projectId,
-      ipAddress: c.get('requestIp'),
+      ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
       meta: {
         item_count: items.length,
         total_boq_cents: totalBoqCents,
@@ -1281,7 +1342,12 @@ export function createApp() {
     });
   });
 
-  app.post('/api/v1/projects/:id/milestones', requireAuth, requireCsrf, async (c) => {
+  app.post(
+    '/api/v1/projects/:id/milestones',
+    requireAuth,
+    requireCsrf,
+    rateLimit({ bucket: 'milestone_create', maxRequests: 30, windowSeconds: 60, keyByUser: true }),
+    async (c) => {
     const projectId = parsePositiveInt(c.req.param('id'));
     const guard = await requireProjectMember(c, projectId, ['client']);
     if (!guard.ok) return guard.response;
@@ -1302,7 +1368,7 @@ export function createApp() {
     const title = String(body.title || '').trim().slice(0, 160);
     const description = String(body.description || '').trim().slice(0, 500);
     const amountCents = Number(body.amount_cents);
-    const dueDate = body.due_date ? String(body.due_date).trim().slice(0, 32) : null;
+    const dueDate = normalizeDueDate(body.due_date);
 
     if (
       title.length < 3 ||
@@ -1351,7 +1417,7 @@ export function createApp() {
       action: 'milestone.created',
       subjectType: 'milestone',
       subjectId: created.id,
-      ipAddress: c.get('requestIp'),
+      ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
       meta: {
         sequence_no: created.sequence_no,
         title: created.title,
@@ -1531,7 +1597,9 @@ export function createApp() {
 
     const auditLogs = auditRows.map((row) => ({
       ...row,
-      ip_address: isMediatorViewer ? row.ip_address : 'Redacted (Confidential)',
+      ip_address: isMediatorViewer
+        ? sanitizeAuditIp(row.ip_address, c.env.APP_ENV)
+        : 'Redacted (Confidential)',
       meta: safeJsonParse<Record<string, unknown>>(row.meta_json, {}),
     }));
 
@@ -1592,7 +1660,9 @@ export function createApp() {
     return c.json({
       audit_logs: results.map((r) => ({
         ...r,
-        ip_address: isMediatorViewer ? r.ip_address : 'Redacted (Confidential)',
+        ip_address: isMediatorViewer
+          ? sanitizeAuditIp(r.ip_address, c.env.APP_ENV)
+          : 'Redacted (Confidential)',
         meta: safeJsonParse<Record<string, unknown>>(r.meta_json, {}),
       })),
     });
@@ -1665,7 +1735,7 @@ export function createApp() {
         payment_reference: paymentRef,
         idempotency_key: idempotencyKey,
         actor_id: guard.user.id,
-        payment_method: body?.payment_method || 'SEPA_INSTANT',
+        payment_method: normalizePaymentMethod(body?.payment_method),
       };
 
       const rawBody = JSON.stringify(webhookPayload);
@@ -1686,7 +1756,7 @@ export function createApp() {
         const result = await processMockPayFunding(
           c.env.DB,
           webhookPayload,
-          c.get('requestIp')
+          sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV)
         );
 
         const responseBody = {
@@ -1694,7 +1764,6 @@ export function createApp() {
           milestone: result.milestone,
           journal_entry: result.journalEntry,
           payment_reference: result.paymentReference,
-          signature_header: signed.header,
           hmac_verified: true,
         };
 
@@ -1744,7 +1813,7 @@ export function createApp() {
         action: 'start',
         actorRole: guard.membership.role,
         actorId: guard.user.id,
-        ipAddress: c.get('requestIp'),
+        ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
       });
       return c.json({ ok: true, milestone: result.milestone });
     } catch (err) {
@@ -1782,7 +1851,7 @@ export function createApp() {
         action: 'submit',
         actorRole: guard.membership.role,
         actorId: guard.user.id,
-        ipAddress: c.get('requestIp'),
+        ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
         note: submitNote,
       });
       return c.json({
@@ -1847,7 +1916,7 @@ export function createApp() {
         action: 'release',
         actorRole: guard.membership.role,
         actorId: guard.user.id,
-        ipAddress: c.get('requestIp'),
+        ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
         idempotencyKey,
       });
 
@@ -1879,7 +1948,12 @@ export function createApp() {
     }
   });
 
-  app.post('/api/v1/milestones/:id/dispute', requireAuth, requireCsrf, async (c) => {
+  app.post(
+    '/api/v1/milestones/:id/dispute',
+    requireAuth,
+    requireCsrf,
+    rateLimit({ bucket: 'milestone_dispute', maxRequests: 20, windowSeconds: 60, keyByUser: true }),
+    async (c) => {
     const milestoneId = parsePositiveInt(c.req.param('id'));
     if (milestoneId === -1) {
       return c.json({ error: 'Invalid milestone ID', code: 'BAD_REQUEST' }, 400);
@@ -1915,7 +1989,7 @@ export function createApp() {
         action: 'dispute',
         actorRole: guard.membership.role,
         actorId: guard.user.id,
-        ipAddress: c.get('requestIp'),
+        ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
         reason,
       });
       return c.json({ ok: true, milestone: result.milestone });
@@ -1998,7 +2072,7 @@ export function createApp() {
         action: isRelease ? 'resolve_release' : 'resolve_refund_to_escrow',
         actorRole: guard.membership.role,
         actorId: guard.user.id,
-        ipAddress: c.get('requestIp'),
+        ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
         idempotencyKey,
         note: body?.note?.slice(0, 500),
       });
@@ -2218,7 +2292,7 @@ export function createApp() {
         action: 'evidence.uploaded',
         subjectType: 'evidence',
         subjectId: inserted.id,
-        ipAddress: c.get('requestIp'),
+        ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
         meta: {
           milestone_id: milestone.id,
           original_name: inserted.original_name,
@@ -2448,7 +2522,7 @@ export function createApp() {
         action: 'variation_order.analyzed',
         subjectType: 'variation_order',
         subjectId: vo.id,
-        ipAddress: c.get('requestIp'),
+        ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
         meta: {
           vo_number: vo.vo_number,
           requested_cents: vo.requested_cents,
@@ -2468,8 +2542,8 @@ export function createApp() {
           projectId: vo.project_id,
           subjectType: 'variation_order',
           subjectId: vo.id,
-          ipAddress: c.get('requestIp'),
-          route: `/api/v1/variation-orders/${vo.id}/reanalyze`,
+          ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
+          route: `/api/v1/projects/${projectId}/variation-orders`,
           details: { vo_number: vo.vo_number, risk_level: analysis.risk_level },
         });
       }
@@ -2591,7 +2665,7 @@ export function createApp() {
         action: 'variation_order.reanalyzed',
         subjectType: 'variation_order',
         subjectId: vo.id,
-        ipAddress: c.get('requestIp'),
+        ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
         meta: {
           vo_number: vo.vo_number,
           provider: analysis.provider,
@@ -2608,7 +2682,7 @@ export function createApp() {
           projectId: vo.project_id,
           subjectType: 'variation_order',
           subjectId: vo.id,
-          ipAddress: c.get('requestIp'),
+          ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
           route: `/api/v1/variation-orders/${vo.id}/reanalyze`,
           details: { vo_number: vo.vo_number, risk_level: analysis.risk_level },
         });
@@ -2704,7 +2778,7 @@ export function createApp() {
         action: `variation_order.${decision}`,
         subjectType: 'variation_order',
         subjectId: vo.id,
-        ipAddress: c.get('requestIp'),
+        ipAddress: sanitizeAuditIp(c.get('requestIp'), c.env.APP_ENV),
         meta: {
           vo_number: vo.vo_number,
           requested_cents: vo.requested_cents,
@@ -2735,6 +2809,9 @@ export function createApp() {
 
   // Fallback for SPA / static assets when served through Worker
   app.all('*', async (c) => {
+    if (c.req.path.endsWith('.map')) {
+      return c.text('Not Found', 404);
+    }
     if (c.env.ASSETS) {
       const resp = await c.env.ASSETS.fetch(c.req.raw);
       // Clone headers so Hono securityHeaders middleware can attach CSP/HSTS/etc. cleanly
