@@ -421,7 +421,7 @@ export const ScopeGuardTab: React.FC<ScopeGuardTabProps> = ({
 
       {/* Two-Column: Change Requests + Submit Request */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <section className="space-y-4 lg:col-span-7">
+        <section className="min-w-0 space-y-4 lg:col-span-7">
           <h3 className="text-sm font-semibold text-slate-900 tabular-nums">
             Change Requests ({bundle.variation_orders.length})
           </h3>
@@ -624,8 +624,8 @@ export const ScopeGuardTab: React.FC<ScopeGuardTabProps> = ({
         </section>
 
         {/* Submit New Change Request */}
-        <section className="lg:col-span-5">
-          <div className="sticky top-20 rounded-2xl border border-slate-200/80 bg-white p-5">
+        <section className="min-w-0 lg:col-span-5">
+          <div className="lg:sticky lg:top-20 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5">
             <h3 className="text-sm font-semibold text-slate-900">Submit Change Request</h3>
             <p className="mt-0.5 text-xs text-slate-500">
               Automatically compared against your agreed contract scope
@@ -669,7 +669,7 @@ export const ScopeGuardTab: React.FC<ScopeGuardTabProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label htmlFor="vo-amount" className="block text-xs font-semibold text-slate-700">
                       Amount ({currency})

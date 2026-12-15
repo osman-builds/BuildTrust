@@ -10,6 +10,7 @@
     font-family: var(--font-sans);
     background-color: #09090b;
     color: #f4f4f5;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     transition: background-color 0.2s ease, color 0.2s ease;
@@ -28,7 +29,7 @@
     min-height: 100dvh;
     background-color: #09090b;
     color: #f4f4f5;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   button:focus-visible,
@@ -262,6 +263,33 @@ html.high-contrast section {
 
 .bt-orbit-ring-rev {
   animation: bt-orbit-spin-rev 28s linear infinite;
+}
+
+/* Disable 3D tilt/float transforms on mobile & tablet so card containers stay locked with zero shift */
+@media (max-width: 1023px) {
+  .bt-stage-3d {
+    perspective: none;
+  }
+
+  .bt-preserve-3d {
+    transform-style: flat;
+    transform: none !important;
+  }
+
+  .bt-animate-float,
+  .bt-orbit-ring,
+  .bt-orbit-ring-rev {
+    animation: none !important;
+  }
+}
+
+/* Hide scrollbars cleanly for horizontal pill strips on narrow phones */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 html.reduce-motion *,

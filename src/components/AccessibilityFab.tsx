@@ -36,20 +36,21 @@ export const AccessibilityFab: React.FC = () => {
       {open && (
         <button
           type="button"
-          aria-label="Close accessibility and display settings"
+          tabIndex={-1}
+          aria-label="Dismiss accessibility settings backdrop"
           className="fixed inset-0 z-40 cursor-default border-0 bg-slate-950/25 p-0 backdrop-blur-[1px]"
           onClick={() => setOpen(false)}
         />
       )}
 
-      {/* Floating Left-Side Circular Accessibility & Display Trigger (48x48px) */}
-      <div className="fixed left-4 bottom-24 md:bottom-6 z-50">
+      {/* Floating Left-Side Circular Accessibility & Display Trigger */}
+      <div className="fixed left-3 bottom-20 md:left-4 md:bottom-6 z-50">
         {open && (
           <dialog
             open
             aria-modal="false"
             aria-labelledby="a11y-panel-title"
-            className="relative m-0 mb-3 w-[calc(100vw-2rem)] max-w-xs rounded-2xl border border-slate-200 bg-white p-4 text-left text-inherit shadow-2xl ring-1 ring-slate-900/10"
+            className="relative m-0 mb-3 w-[calc(100vw-1.5rem)] max-w-xs rounded-2xl border border-slate-200 bg-white p-4 text-left text-inherit shadow-2xl ring-1 ring-slate-900/10"
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2">
@@ -201,7 +202,7 @@ export const AccessibilityFab: React.FC = () => {
           aria-expanded={open}
           aria-label="Accessibility and display settings"
           title="Accessibility & Currency settings"
-          className="flex h-12 w-12 items-center justify-center rounded-full bg-[#0F172A] text-emerald-400 shadow-xl shadow-slate-950/35 ring-2 ring-emerald-400/50 transition hover:scale-105 hover:bg-slate-800 active:scale-95"
+          className="flex h-11 w-11 md:h-12 md:w-12 items-center justify-center rounded-full bg-[#0F172A] text-emerald-400 shadow-xl shadow-slate-950/35 ring-2 ring-emerald-400/50 transition hover:scale-105 hover:bg-slate-800 active:scale-95"
         >
           {open ? (
             <X className="h-5 w-5 text-white" strokeWidth={2} />

@@ -181,30 +181,30 @@ export const GlobalPortfolioTab: React.FC<{
             </div>
           </div>
 
-          <div className="inline-flex rounded-xl bg-slate-100 p-1">
+          <div className="grid w-full grid-cols-2 rounded-xl bg-slate-100 p-1 sm:inline-flex sm:w-auto">
             <button
               type="button"
               onClick={() => setSection('sites')}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-2.5 sm:px-3.5 py-1.5 text-xs font-semibold transition ${
                 section === 'sites'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Building2 className="h-3.5 w-3.5 text-emerald-600" strokeWidth={1.75} />
-              Site Milestones ({GLOBAL_SITE_MILESTONES.length})
+              <Building2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" strokeWidth={1.75} />
+              <span className="truncate">Site Milestones ({GLOBAL_SITE_MILESTONES.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setSection('network')}
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-2.5 sm:px-3.5 py-1.5 text-xs font-semibold transition ${
                 section === 'network'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Users className="h-3.5 w-3.5 text-emerald-600" strokeWidth={1.75} />
-              Global Network ({GLOBAL_STAKEHOLDERS.length})
+              <Users className="h-3.5 w-3.5 shrink-0 text-emerald-600" strokeWidth={1.75} />
+              <span className="truncate">Global Network ({GLOBAL_STAKEHOLDERS.length})</span>
             </button>
           </div>
         </div>
@@ -214,13 +214,13 @@ export const GlobalPortfolioTab: React.FC<{
       {section === 'sites' && (
         <section className="space-y-4">
           <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
               {STAGE_FILTERS.map((stage) => (
                 <button
                   key={stage}
                   type="button"
                   onClick={() => setStageFilter(stage)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                     stageFilter === stage
                       ? 'bg-[#0F172A] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
@@ -231,7 +231,7 @@ export const GlobalPortfolioTab: React.FC<{
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               <label htmlFor="portfolio-city-filter" className="sr-only">
                 Filter by city
               </label>
@@ -239,7 +239,7 @@ export const GlobalPortfolioTab: React.FC<{
                 id="portfolio-city-filter"
                 value={cityFilter}
                 onChange={(e) => setCityFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-emerald-500"
+                className="w-full sm:w-auto rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-emerald-500"
               >
                 <option value="All">All Cities ({uniqueCities.length})</option>
                 {uniqueCities.map((c) => (
@@ -331,13 +331,13 @@ export const GlobalPortfolioTab: React.FC<{
       {section === 'network' && (
         <section className="space-y-4">
           <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
               {ROLE_FILTERS.map((role) => (
                 <button
                   key={role}
                   type="button"
                   onClick={() => setRoleFilter(role)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
                     roleFilter === role
                       ? 'bg-[#0F172A] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'

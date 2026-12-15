@@ -62,7 +62,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ bundle, onNavigate }) 
             />
           </div>
 
-          <div className="p-6 lg:col-span-7 flex flex-col justify-between gap-6">
+          <div className="min-w-0 p-4 sm:p-6 lg:col-span-7 flex flex-col justify-between gap-5 sm:gap-6">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                 <span className="font-mono font-medium">{project.code}</span>
@@ -159,7 +159,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ bundle, onNavigate }) 
       {/* Two-Column Clean Operational Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Milestones Snapshot */}
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 lg:col-span-7">
+        <section className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 lg:col-span-7">
           <div className="flex items-center justify-between gap-2 pb-4 border-b border-slate-100">
             <h3 className="text-sm font-semibold text-slate-900">Milestone Schedule</h3>
             <button
@@ -183,9 +183,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ bundle, onNavigate }) 
                   key={m.id}
                   type="button"
                   onClick={() => onNavigate('milestones')}
-                  className="flex w-full flex-wrap items-center justify-between gap-3 py-3.5 text-left transition hover:bg-slate-50/70 -mx-2 px-2 rounded-xl cursor-pointer border-0 bg-transparent"
+                  className="flex w-full flex-wrap items-center justify-between gap-2 py-3.5 text-left transition hover:bg-slate-50/70 px-2 rounded-xl cursor-pointer border-0 bg-transparent"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="text-sm font-semibold text-slate-900 truncate">
                       Stage {m.sequence_no} · {m.title}
                     </div>
@@ -194,7 +194,9 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ bundle, onNavigate }) 
                       {m.due_date ? ` · Target ${m.due_date}` : ''}
                     </div>
                   </div>
-                  <MilestoneStatusPill status={m.status} />
+                  <div className="shrink-0">
+                    <MilestoneStatusPill status={m.status} />
+                  </div>
                 </button>
               ))}
             </div>
@@ -202,7 +204,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ bundle, onNavigate }) 
         </section>
 
         {/* Right Column: Pending Scope Changes & Recent Site Photos */}
-        <div className="space-y-6 lg:col-span-5">
+        <div className="min-w-0 space-y-6 lg:col-span-5">
           {/* Scope Changes Awaiting Review */}
           <section className="rounded-2xl border border-slate-200/80 bg-white p-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">

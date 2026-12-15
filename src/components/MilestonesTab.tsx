@@ -337,7 +337,7 @@ export const MilestonesTab: React.FC<MilestonesTabProps> = ({
           <button
             type="button"
             onClick={() => setShowAddMilestone((s) => !s)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
+            className="inline-flex min-h-[38px] w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
           >
             <Plus className="h-3.5 w-3.5" strokeWidth={2} />
             Add Milestone
@@ -543,8 +543,8 @@ export const MilestonesTab: React.FC<MilestonesTabProps> = ({
                 </div>
 
                 {/* Crisp Editorial Body */}
-                <div className="flex flex-1 flex-col justify-between p-5">
-                  <div>
+                <div className="flex flex-1 min-w-0 flex-col justify-between p-4 sm:p-5">
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-medium text-slate-500 tabular-nums">
                         Stage {m.sequence_no}
@@ -553,8 +553,10 @@ export const MilestonesTab: React.FC<MilestonesTabProps> = ({
                       <MilestoneStatusPill status={m.status} />
                     </div>
 
-                    <div className="mt-2 flex items-baseline justify-between gap-3">
-                      <h3 className="text-base font-bold text-slate-900 leading-snug">{m.title}</h3>
+                    <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                      <h3 className="min-w-0 text-base font-bold text-slate-900 leading-snug">
+                        {m.title}
+                      </h3>
                       <span className="shrink-0 tabular-nums text-base font-bold text-slate-900">
                         {formatMoney(m.amount_cents, currency)}
                       </span>
@@ -702,7 +704,7 @@ export const MilestonesTab: React.FC<MilestonesTabProps> = ({
                       <button
                         type="button"
                         onClick={() => onJumpToEvidence(m.id)}
-                        className="ml-auto text-xs font-semibold text-slate-600 hover:text-slate-900"
+                        className="inline-flex min-h-[38px] items-center rounded-xl px-2 text-xs font-semibold text-slate-600 hover:text-slate-900 sm:ml-auto"
                       >
                         View Photos →
                       </button>

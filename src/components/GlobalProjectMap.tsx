@@ -205,6 +205,17 @@ const LABEL_POSITION_CLASSES: Record<'top' | 'bottom' | 'left' | 'right', string
   right: 'left-4 top-1/2 -translate-y-1/2',
 };
 
+/**
+ * Prevents edge pins (Toronto on far west, Shanghai on far east, Moscow on far north)
+ * from clipping outside the SVG diagram container on narrow mobile screens.
+ */
+function getResponsiveLabelPosition(hub: GlobalHubProject): string {
+  if (hub.id === 'shanghai') return 'right-4 top-1/2 -translate-y-1/2 sm:left-4 sm:right-auto';
+  if (hub.id === 'toronto') return 'left-4 top-1/2 -translate-y-1/2 sm:left-1/2 sm:top-4 sm:-translate-x-1/2 sm:translate-y-0';
+  if (hub.id === 'moscow') return 'right-4 top-1/2 -translate-y-1/2 sm:right-auto sm:left-1/2 sm:bottom-4 sm:top-auto sm:-translate-x-1/2 sm:translate-y-0';
+  return LABEL_POSITION_CLASSES[hub.labelPos ?? 'bottom'];
+}
+
 function buildCurvedArcPath(x1: number, y1: number, x2: number, y2: number): string {
   const midX = (x1 + x2) / 2;
   const dist = Math.hypot(x2 - x1, y2 - y1);
@@ -245,40 +256,48 @@ export const GlobalProjectMap: React.FC<GlobalProjectMapProps> = ({
   };
 
   return (
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400">
+    <section
+      id="global-hub-map"
+      className="w-full max-w-full overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-3.5 sm:p-6"
+    >
+      <div className="mb-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400">
             <Globe2 className="h-4.5 w-4.5" strokeWidth={1.75} />
           </div>
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+          <div className="min-w-0">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
               Interactive International Project Map
             </h2>
-            <p className="text-xs text-slate-500">
-              Click any city hub to inspect the project and open the live workspace as its Client,
-              Lead Contractor, or Mediator
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Pick any city hub and click a role to open the live workspace immediately
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-400">
+        <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-400">
           <MapPin className="h-3 w-3" strokeWidth={2} />
           {GLOBAL_HUB_PROJECTS.length} Global Hubs Active
         </span>
       </div>
 
-      {/* Quick City Selector Pills */}
-      <div className="mb-4 flex flex-wrap gap-1.5">
+      {/* Quick City Selector Pills — smooth single-row scroll on narrow mobile, wrapped on desktop */}
+      <div
+        className="no-scrollbar mb-4 flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"
+        role="tablist"
+        aria-label="Select global city hub"
+      >
         {GLOBAL_HUB_PROJECTS.map((hub) => {
           const active = hub.id === selectedHub.id;
           return (
             <button
               key={hub.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => setSelectedId(hub.id)}
-              className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+              className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
                 active
-                  ? 'border-emerald-500 bg-emerald-600 text-white'
+                  ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
                   : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-emerald-500/50 hover:text-slate-900'
               }`}
             >
@@ -288,14 +307,14 @@ export const GlobalProjectMap: React.FC<GlobalProjectMapProps> = ({
         })}
       </div>
 
-      <div className={`grid gap-5 lg:grid-cols-12 ${compact ? 'items-start' : ''}`}>
-        {/* Interactive Real-Geography World Map Canvas (Natural Earth 110m Equirectangular) */}
-        <div className="lg:col-span-7 relative overflow-hidden rounded-xl border border-slate-200/80 bg-[radial-gradient(ellipse_at_center,#111d32_0%,#080f1d_100%)] p-2.5 sm:p-3">
-          <div className="relative aspect-[1000/410] w-full">
+      <div className={`grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12 ${compact ? 'items-start' : ''}`}>
+        {/* Interactive Real-Geography World Map Canvas — strictly contained with min-w-0 */}
+        <div className="min-w-0 lg:col-span-7 relative overflow-hidden rounded-xl border border-slate-200/80 bg-[radial-gradient(ellipse_at_center,#111d32_0%,#080f1d_100%)] p-2 sm:p-3">
+          <div className="relative aspect-[1000/460] sm:aspect-[1000/410] w-full overflow-hidden">
             <svg
               viewBox={`${WORLD_MAP_VIEWBOX.x} ${WORLD_MAP_VIEWBOX.y} ${WORLD_MAP_VIEWBOX.width} ${WORLD_MAP_VIEWBOX.height}`}
               preserveAspectRatio="none"
-              className="h-full w-full"
+              className="block h-full w-full"
               role="img"
               aria-label="Global project locations world geography map"
             >
@@ -354,11 +373,11 @@ export const GlobalProjectMap: React.FC<GlobalProjectMapProps> = ({
               })}
             </svg>
 
-            {/* Interactive GPS-Aligned City Pins */}
+            {/* Interactive GPS-Aligned City Pins (active label only on < sm to avoid overlaps) */}
             {GLOBAL_HUB_PROJECTS.map((hub) => {
               const active = hub.id === selectedHub.id;
               const pos = projectLatLonToPercent(hub.lat, hub.lon);
-              const labelClass = LABEL_POSITION_CLASSES[hub.labelPos ?? 'bottom'];
+              const labelClass = getResponsiveLabelPosition(hub);
               return (
                 <button
                   key={hub.id}
@@ -366,18 +385,18 @@ export const GlobalProjectMap: React.FC<GlobalProjectMapProps> = ({
                   onClick={() => setSelectedId(hub.id)}
                   aria-label={`Select ${hub.city} project: ${hub.projectTitle}`}
                   style={{ left: `${pos.xPct}%`, top: `${pos.yPct}%` }}
-                  className={`group absolute -translate-x-1/2 -translate-y-1/2 focus:outline-none ${
+                  className={`group absolute -translate-x-1/2 -translate-y-1/2 p-2 -m-2 focus:outline-none ${
                     active ? 'z-20' : 'z-10 hover:z-20'
                   }`}
                 >
                   {active && (
                     <span
-                      className="pointer-events-none absolute -inset-1.5 animate-ping rounded-full bg-emerald-400/40"
+                      className="pointer-events-none absolute left-1/2 top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-emerald-400/40"
                       aria-hidden="true"
                     />
                   )}
                   <span
-                    className={`relative flex h-3 w-3 items-center justify-center rounded-full transition ${
+                    className={`relative flex h-2.5 w-2.5 sm:h-3 sm:w-3 items-center justify-center rounded-full transition ${
                       active
                         ? 'scale-125 bg-emerald-400 ring-4 ring-emerald-400/35'
                         : 'bg-slate-200 hover:scale-125 hover:bg-emerald-300 ring-2 ring-slate-950'
@@ -386,8 +405,8 @@ export const GlobalProjectMap: React.FC<GlobalProjectMapProps> = ({
                   <span
                     className={`pointer-events-none absolute ${labelClass} whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none transition ${
                       active
-                        ? 'bg-emerald-600 text-white shadow-md'
-                        : 'bg-slate-950/90 text-slate-200 opacity-90 group-hover:opacity-100'
+                        ? 'block bg-emerald-600 text-white shadow-md'
+                        : 'hidden sm:block bg-slate-950/90 text-slate-200 opacity-90 group-hover:opacity-100'
                     }`}
                   >
                     {hub.city}
@@ -396,7 +415,7 @@ export const GlobalProjectMap: React.FC<GlobalProjectMapProps> = ({
               );
             })}
           </div>
-          <div className="mt-2 flex items-center justify-between px-1 text-[10px] text-slate-400">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 text-[10px] text-slate-400">
             <span>Global Escrow Network • 9 Active Hubs</span>
             <span className="font-mono text-emerald-400 tabular-nums">
               {selectedHub.city} ({selectedHub.lat.toFixed(2)}°, {selectedHub.lon.toFixed(2)}°)
@@ -405,36 +424,41 @@ export const GlobalProjectMap: React.FC<GlobalProjectMapProps> = ({
         </div>
 
         {/* Selected Hub Project & People In Charge */}
-        <div className="lg:col-span-5 flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50 p-4">
-          <div>
+        <div className="min-w-0 lg:col-span-5 flex flex-col justify-between rounded-xl border border-slate-200/80 bg-slate-50 p-3.5 sm:p-4">
+          <div className="min-w-0">
             <div className="flex items-start gap-3">
               <img
                 src={selectedHub.imageUrl}
                 alt={`${selectedHub.city} — ${selectedHub.projectTitle}`}
-                className="h-16 w-22 shrink-0 rounded-lg object-cover border border-slate-200/80"
+                loading="lazy"
+                width={88}
+                height={64}
+                className="h-14 w-20 sm:h-16 sm:w-22 shrink-0 rounded-lg object-cover border border-slate-200/80"
               />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
-                  <Building2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {selectedHub.city} • {selectedHub.code}
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400 truncate">
+                  <Building2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                  <span className="truncate">
+                    {selectedHub.city} • {selectedHub.code}
+                  </span>
                 </div>
                 <h3 className="mt-0.5 truncate text-sm font-bold text-slate-900">
                   {selectedHub.projectTitle}
                 </h3>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
                   <span className="font-semibold text-slate-900 tabular-nums">
                     {formatMoney(selectedHub.budgetCents, selectedHub.currency)}
                   </span>
-                  <span>•</span>
-                  <span>{selectedHub.stage}</span>
+                  <span aria-hidden="true">•</span>
+                  <span className="truncate">{selectedHub.stage}</span>
                 </div>
               </div>
             </div>
 
             <div className="mt-4">
               <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <Users className="h-3.5 w-3.5 text-emerald-400" strokeWidth={1.75} />
-                People In Charge — Click to Open Workspace
+                <Users className="h-3.5 w-3.5 shrink-0 text-emerald-400" strokeWidth={1.75} />
+                <span className="truncate">Click Any Role to Launch Demo</span>
               </div>
               <div className="space-y-2">
                 {selectedHub.peopleInCharge.map((person) => {
@@ -445,15 +469,18 @@ export const GlobalProjectMap: React.FC<GlobalProjectMapProps> = ({
                       type="button"
                       disabled={busyRole !== null}
                       onClick={() => handleOpenAs(person)}
-                      className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-left transition hover:border-emerald-500/60 disabled:opacity-60"
+                      className="flex min-h-[48px] w-full items-center justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-left transition hover:border-emerald-500/60 disabled:opacity-60"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <img
                           src={person.avatarUrl}
                           alt={person.name}
+                          loading="lazy"
+                          width={32}
+                          height={32}
                           className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-slate-700"
                         />
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="truncate text-xs font-semibold text-slate-900">
                             {person.name}
                           </div>
@@ -462,7 +489,7 @@ export const GlobalProjectMap: React.FC<GlobalProjectMapProps> = ({
                           </div>
                         </div>
                       </div>
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600/15 px-2 py-1 text-[11px] font-semibold text-emerald-400">
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-400">
                         {isBusy ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
