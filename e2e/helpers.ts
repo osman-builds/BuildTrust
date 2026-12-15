@@ -49,8 +49,8 @@ export async function assertNoHorizontalOverflow(page: Page): Promise<void> {
 export async function assertAllVisibleImagesLoaded(page: Page): Promise<void> {
   await expect
     .poll(
-      async () => {
-        return page.evaluate(() => {
+      () =>
+        page.evaluate(() => {
           const imgs = Array.from(document.querySelectorAll('img'));
           for (const img of imgs) {
             if (img.loading === 'lazy' && (!img.complete || img.naturalWidth === 0)) {
@@ -70,8 +70,7 @@ export async function assertAllVisibleImagesLoaded(page: Page): Promise<void> {
               );
             })
             .map((img) => img.getAttribute('src'));
-        });
-      },
+        }),
       {
         timeout: 12_000,
         message: 'All visible images must finish loading with naturalWidth > 0',
