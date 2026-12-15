@@ -22,10 +22,25 @@ async function maybeCapture(page: Page, filename: string) {
 }
 
 async function assertNoHorizontalOverflow(page: Page) {
-  const overflow = await page.evaluate(() => {
-    return document.documentElement.scrollWidth - document.documentElement.clientWidth;
+  const metrics = await page.evaluate(() => {
+    const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    const mapEl = document.getElementById('global-hub-map');
+    const mapRect = mapEl ? mapEl.getBoundingClientRect() : null;
+    return {
+      overflow,
+      viewportWidth: window.innerWidth,
+      mapLeft: mapRect ? Math.round(mapRect.left) : null,
+      mapRight: mapRect ? Math.round(mapRect.right) : null,
+    };
   });
-  expect(overflow, 'Page must not overflow horizontally').toBeLessThanOrEqual(2);
+  expect(metrics.overflow, 'Page must not overflow horizontally').toBeLessThanOrEqual(2);
+  if (metrics.mapLeft !== null && metrics.mapRight !== null) {
+    expect(metrics.mapLeft, 'Map diagram container must not shift left of viewport').toBeGreaterThanOrEqual(-1);
+    expect(
+      metrics.mapRight,
+      'Map diagram container must stay inside viewport width'
+    ).toBeLessThanOrEqual(metrics.viewportWidth + 2);
+  }
 }
 
 async function assertAllVisibleImagesLoaded(page: Page) {
@@ -63,15 +78,15 @@ async function assertAllVisibleImagesLoaded(page: Page) {
 }
 
 function isUnexpectedConsoleError(text: string): boolean {
-  // Initial unauthenticated /api/v1/auth/me probe legitimately returns 401 before sign-in
+  // Initial unauthenticated /api/v1/auth/me probe legitimately returns 401 before demo launch
   if (text.includes('status of 401')) return false;
   return true;
 }
 
-async function enterPlatformIfSplash(page: Page) {
-  const enterBtn = page.getByRole('button', { name: /Enter Platform/i });
-  if (await enterBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
-    await enterBtn.click();
+async function openHubPickerIfSplash(page: Page) {
+  const browseBtn = page.getByRole('button', { name: /Browse All 9 City Hubs/i });
+  if (await browseBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+    await browseBtn.click();
   }
 }
 
@@ -92,7 +107,7 @@ async function navigateTab(page: Page, desktopLabel: string, mobileLabel: string
 }
 
 test.describe('BuildTrust End-to-End Verification Suite', () => {
-  test('1. 3D Splash, Accessibility & Dark/Light Widget, Luxury Landing, Security Headers, 60 Global Assets, PWA Manifest & OpenAPI /docs/api', async ({
+  test('1. Zero-Login Portfolio Showcase, Mobile Surface Diagram Containment (360px+), Accessibility, Security Headers, Fast Debug (?dev=1) & OpenAPI /docs/api', async ({
     page,
     request,
   }, testInfo) => {
@@ -105,7 +120,7 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
     });
     page.on('pageerror', (err) => pageErrors.push(String(err)));
 
-    // 1. Root HTTP response & security headers
+    // 1. Root HTTP response & hardened security headers
     const rootRes = await page.goto('/', { waitUntil: 'networkidle' });
     expect(rootRes).toBeTruthy();
     expect(rootRes!.status()).toBe(200);
@@ -113,12 +128,16 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
     expect(headers['content-security-policy']).toContain("default-src 'self'");
     expect(headers['x-content-type-options']).toBe('nosniff');
     expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['cross-origin-opener-policy']).toBe('same-origin');
+    expect(headers['cross-origin-resource-policy']).toBe('same-origin');
     expect(headers['referrer-policy']).toBeTruthy();
 
-    // 2. Pure-CSS 3D Splash Page (zero technical/security jargon)
+    // 2. Portfolio Splash Page — zero login wall, zero dev jargon, strict diagram containment
     await expect(
       page.getByText(/Renovate your property with complete/i)
     ).toBeVisible();
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Start Interactive Demo/i })).toBeVisible();
     const splashText = (await page.locator('body').innerText()).toLowerCase();
     for (const forbidden of ['httponly', 'pbkdf2', 'hmac', 'd1 rbac', 'indexeddb', 'sha-256']) {
       expect(splashText, `Splash must not show dev jargon "${forbidden}"`).not.toContain(
@@ -127,6 +146,13 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
     }
     await assertAllVisibleImagesLoaded(page);
     await assertNoHorizontalOverflow(page);
+
+    // Extra strict small mobile phone surface check (360x740) for map diagram & button containment
+    if (testInfo.project.name === 'mobile-chromium') {
+      await page.setViewportSize({ width: 360, height: 740 });
+      await assertNoHorizontalOverflow(page);
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
 
     if (testInfo.project.name === 'desktop-chromium') {
       await maybeCapture(page, '01-splash-desktop.png');
@@ -157,31 +183,33 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
       .getByRole('button', { name: 'Close accessibility and display settings' })
       .click();
 
-    // 4. Enter Platform -> Luxury LandingAuth (Global Hub Preview defaults to Zurich, zero dev jargon)
-    await page.getByRole('button', { name: /Enter Platform/i }).click();
+    // 4. Browse All 9 City Hubs -> Zero-Login Portfolio Hub & Role Chooser
+    await page.getByRole('button', { name: /Browse All 9 City Hubs/i }).click();
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
     await expect(page.getByText('Lukas Meier')).toBeVisible();
     await expect(page.getByText('Jonas Keller')).toBeVisible();
     await expect(page.getByText('Clara Weber')).toBeVisible();
-    await page.getByRole('button', { name: 'Nairobi', exact: true }).click();
+    await page.getByRole('tab', { name: 'Nairobi', exact: true }).click();
     await expect(page.getByText('Amina Hassan')).toBeVisible();
     await expect(page.getByText('Abdi Farah')).toBeVisible();
     await expect(page.getByText('Eng. David Ochieng, MRICS')).toBeVisible();
-    const loginText = (await page.locator('body').innerText()).toLowerCase();
-    for (const forbidden of ['httponly', 'pbkdf2', 'hmac', 'd1 rbac', 'sha-256']) {
-      expect(loginText, `Login must not show dev jargon "${forbidden}"`).not.toContain(
-        forbidden
-      );
-    }
     await assertAllVisibleImagesLoaded(page);
     await assertNoHorizontalOverflow(page);
 
     if (testInfo.project.name === 'desktop-chromium') {
-      await maybeCapture(page, '02-login-desktop.png');
+      await maybeCapture(page, '02-hub-picker-desktop.png');
     } else {
-      await maybeCapture(page, '02-login-mobile.png');
+      await maybeCapture(page, '02-hub-picker-mobile.png');
     }
 
-    // 5. Verify core images, icons, PWA manifest, and sampled 30+30 Global Projects assets return HTTP 200
+    // 5. Verify zero-exposure Fast SEO & Perf Debug panel (?dev=1)
+    await page.goto('/?dev=1', { waitUntil: 'networkidle' });
+    await expect(page.getByText(/Fast SEO & Perf Debug/i)).toBeVisible();
+    await expect(page.getByText(/SEO Checklist/i)).toBeVisible();
+    await expect(page.getByText(/Overflow: 0px/i)).toBeVisible();
+    await page.getByRole('button', { name: 'Close developer diagnostics' }).click();
+
+    // 6. Verify core assets, PWA manifest, SEO files & zero public sourcemap exposure
     const requiredAssets = [
       '/images/hero-renovation.jpg',
       '/images/site-demolition.jpg',
@@ -205,10 +233,12 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
       '/robots.txt',
       '/sitemap.xml',
     ];
-    for (const assetPath of requiredAssets) {
-      const r = await request.get(assetPath);
-      expect(r.status(), `Asset ${assetPath} must return 200`).toBe(200);
-    }
+    await Promise.all(
+      requiredAssets.map(async (assetPath) => {
+        const r = await request.get(assetPath);
+        expect(r.status(), `Asset ${assetPath} must return 200`).toBe(200);
+      })
+    );
 
     const manifest = (await (await request.get('/manifest.webmanifest')).json()) as {
       short_name: string;
@@ -217,13 +247,14 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
     expect(manifest.short_name).toBe('BuildTrust');
     expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
 
-    // 6. Verify /api/v1/health
+    // 7. Verify minimal /api/v1/health (no internal binding/storage topology leak)
     const health = await request.get('/api/v1/health');
     expect(health.status()).toBe(200);
-    const healthJson = (await health.json()) as { status: string };
+    const healthJson = (await health.json()) as Record<string, unknown>;
     expect(healthJson.status).toBe('ok');
+    expect(healthJson.storage_mode).toBeUndefined();
 
-    // 7. Verify /docs/api loads cleanly with OpenAPI 3.1 endpoints & zero CSP errors
+    // 8. Verify /docs/api loads cleanly with OpenAPI 3.1 endpoints & zero CSP errors
     const docsPage = await page.context().newPage();
     const docsErrors: string[] = [];
     docsPage.on('console', (m) => {
@@ -243,7 +274,7 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('2. Client (Amina Hassan): Dashboard, Base Currency Opt-Out, Site Photos, MockPay, Scope & Changes, Global Projects, PDF & Statements', async ({
+  test('2. Client (1-Click Demo): Zurich -> Nairobi, Base Currency Opt-Out, Site Photos, MockPay, Scope & Changes, Global Projects, PDF & Statements', async ({
     page,
   }, testInfo) => {
     const consoleErrors: string[] = [];
@@ -254,23 +285,26 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
     });
 
     await page.goto('/', { waitUntil: 'networkidle' });
-    await enterPlatformIfSplash(page);
-    // Verify Zurich hub opens with Zurich's own People In Charge in the account menu
-    await page.getByRole('button', { name: /Lukas Meier/i }).click();
-    await expect(page.locator('main').getByText('BT-2026-ZH01').first()).toBeVisible();
+    // 1-click launch straight into Zurich live workspace from Splash!
+    await page.getByRole('button', { name: /Start Interactive Demo/i }).click();
+    await expect(page.locator('main').getByText('BT-2026-ZH01').first()).toBeVisible({
+      timeout: 15_000,
+    });
     await page.getByRole('button', { name: /Account menu for Lukas Meier/i }).click();
     await expect(page.getByRole('menu').getByText('Jonas Keller')).toBeVisible();
     await expect(page.getByRole('menu').getByText('Clara Weber')).toBeVisible();
     await expect(page.getByRole('menu').getByText('Amina Hassan')).toHaveCount(0);
-    await page.getByRole('menuitem', { name: /Sign Out/i }).click();
-    await enterPlatformIfSplash(page);
+    await page.getByRole('menuitem', { name: /Exit to Hub Picker/i }).click();
+    await openHubPickerIfSplash(page);
 
     // Switch hub preview to Nairobi and verify full flagship escrow journey
-    await page.getByRole('button', { name: 'Nairobi', exact: true }).click();
+    await page.getByRole('tab', { name: 'Nairobi', exact: true }).click();
     await page.getByRole('button', { name: /Amina Hassan/i }).click();
 
     // Overview dashboard loads with BT-2026-01 & Escrow Balanced
-    await expect(page.locator('main').getByText('BT-2026-01').first()).toBeVisible();
+    await expect(page.locator('main').getByText('BT-2026-01').first()).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(page.locator('main').getByText(/Escrow Balanced/i).first()).toBeVisible();
     await assertAllVisibleImagesLoaded(page);
     await assertNoHorizontalOverflow(page);
@@ -305,6 +339,7 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
     await expect(
       page.getByText('Demolition, Site Prep & Wall Hacking').first()
     ).toBeVisible();
+    await assertNoHorizontalOverflow(page);
 
     // If Milestone 4 is still in draft, fund via Escrow Transfer modal
     const fundBtn = page.getByRole('button', { name: /Fund Milestone/i }).first();
@@ -338,6 +373,7 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
     await navigateTab(page, 'Site Photos', 'Photos');
     await expect(page.getByText(/Verified Original/i).first()).toBeVisible();
     await assertAllVisibleImagesLoaded(page);
+    await assertNoHorizontalOverflow(page);
     if (testInfo.project.name === 'desktop-chromium') {
       await maybeCapture(page, '04-site-photos-desktop.png');
     }
@@ -346,6 +382,7 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
     await navigateTab(page, 'Scope & Changes', 'Scope');
     await expect(page.getByText('BOQ-01').first()).toBeVisible();
     await expect(page.getByText('VO-2026-001').first()).toBeVisible();
+    await assertNoHorizontalOverflow(page);
     if (testInfo.project.name === 'desktop-chromium') {
       await maybeCapture(page, '05-scope-changes-desktop.png');
     }
@@ -356,24 +393,24 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
     await expect(page.getByText(/Redacted \(Confidential\)/i).first()).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
-    // Global Projects tab (30+30 showcase)
+    // Global Projects tab (9-hub map + 30+30 showcase) on BOTH desktop and mobile
+    await page.getByRole('button', { name: /9 Global Hubs/i }).click();
+    await expect(
+      page.locator('main').getByRole('heading', { name: /Global/i }).first()
+    ).toBeVisible();
+    await assertAllVisibleImagesLoaded(page);
+    await assertNoHorizontalOverflow(page);
     if (testInfo.project.name === 'desktop-chromium') {
-      await navigateTab(page, 'Global Projects', 'Global Projects');
-      await expect(
-        page.locator('main').getByRole('heading', { name: /Global/i }).first()
-      ).toBeVisible();
-      await assertAllVisibleImagesLoaded(page);
       await maybeCapture(page, '06-global-projects-desktop.png');
     }
 
     expect(consoleErrors).toEqual([]);
   });
 
-  test('3. Contractor (Abdi Farah): Live Automated Cost Review VO + Offline Site Photo Sync', async ({
+  test('3. Contractor (Abdi Farah): 1-Click Role Launch, Live Automated Cost Review VO + Offline Site Photo Sync', async ({
     page,
   }, testInfo) => {
-    // Mutating contractor AI + offline sync journey runs once on desktop viewport to avoid duplicate mutations.
-    if (testInfo.project.name !== 'desktop-chromium') return;
+    test.skip(testInfo.project.name !== 'desktop-chromium', 'Desktop-only contractor workflow');
 
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
@@ -382,11 +419,10 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
       }
     });
 
-    await page.goto('/', { waitUntil: 'networkidle' });
-    await enterPlatformIfSplash(page);
-    await page.getByRole('button', { name: 'Nairobi', exact: true }).click();
-    await page.getByRole('button', { name: /Abdi Farah/i }).click();
-    await expect(page.locator('main').getByText('BT-2026-01').first()).toBeVisible();
+    await page.goto('/?demo=contractor&hub=nairobi', { waitUntil: 'networkidle' });
+    await expect(page.locator('main').getByText('BT-2026-01').first()).toBeVisible({
+      timeout: 15_000,
+    });
 
     // Submit a live Variation Order for Automated Cost Review
     await navigateTab(page, 'Scope & Changes', 'Scope');
@@ -438,7 +474,7 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('4. Mediator (Eng. David Ochieng, MRICS): Read-Only Site Photos & Full Compliance Statements', async ({
+  test('4. Mediator (Eng. David Ochieng, MRICS): 1-Click Role Switch, Read-Only Site Photos & Full Compliance Statements', async ({
     page,
   }, testInfo) => {
     const consoleErrors: string[] = [];
@@ -448,11 +484,12 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
       }
     });
 
+    // Launch via 1-click Quick Role button on Splash!
     await page.goto('/', { waitUntil: 'networkidle' });
-    await enterPlatformIfSplash(page);
-    await page.getByRole('button', { name: 'Nairobi', exact: true }).click();
-    await page.getByRole('button', { name: /Eng\. David Ochieng/i }).click();
-    await expect(page.locator('main').getByText('BT-2026-01').first()).toBeVisible();
+    await page.getByRole('button', { name: /Mediator/i }).first().click();
+    await expect(page.locator('main').getByText('BT-2026-01').first()).toBeVisible({
+      timeout: 15_000,
+    });
 
     // Site Photos must be read-only for Mediator (no file upload input)
     await navigateTab(page, 'Site Photos', 'Photos');
@@ -473,11 +510,10 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('5. Fresh Client Registration + Multi-Currency (CHF) Create Project + Add BOQ + Escrow Funding', async ({
+  test('5. 1-Click Demo Workspace -> Multi-Currency (CHF) Create Project + Add BOQ + Escrow Funding', async ({
     page,
   }, testInfo) => {
-    // Fresh registration onboarding runs once on desktop viewport to avoid duplicate account creation.
-    if (testInfo.project.name !== 'desktop-chromium') return;
+    test.skip(testInfo.project.name !== 'desktop-chromium', 'Desktop-only multi-currency project creation');
 
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
@@ -486,42 +522,22 @@ test.describe('BuildTrust End-to-End Verification Suite', () => {
       }
     });
 
-    await page.goto('/', { waitUntil: 'networkidle' });
-    await enterPlatformIfSplash(page);
-    await page.getByRole('button', { name: 'Create Account' }).click();
+    await page.goto('/?demo=client&hub=zurich', { waitUntil: 'networkidle' });
+    await expect(page.locator('main').getByText('BT-2026-ZH01').first()).toBeVisible({
+      timeout: 15_000,
+    });
 
-    // SEC-08b: Mediator must NOT be selectable during public signup
-    const roleOptions = await page.locator('#auth-role option').allTextContents();
-    expect(roleOptions.join(' ').toLowerCase()).not.toContain('mediator');
-
-    // QA-2: Email must be cleared when switching to Register tab
-    await expect(page.locator('#auth-email')).toHaveValue('');
-
-    const uniqueEmail = `e2e.client.${Date.now()}@buildtrust-e2e.io`;
-    await page.locator('#auth-name').fill('Elena Rossi');
-    await page.locator('#auth-role').selectOption('client');
-    await page.locator('#auth-email').fill(uniqueEmail);
-    await page.locator('#auth-password').fill('BuildTrust!2026');
-    await page.getByRole('button', { name: /Create Account/i }).last().click();
-
-    // Welcoming onboarding state with Create Project button (no dead-end)
-    await expect(
-      page
-        .getByRole('button', { name: /Create Renovation Project|New Project/i })
-        .first()
-    ).toBeVisible();
-    await page
-      .getByRole('button', { name: /Create Renovation Project|New Project/i })
-      .first()
-      .click();
-
+    // Open New Project modal directly from sidebar without registration
+    await page.locator('aside').getByRole('button', { name: /New/i }).click();
     await expect(page.locator('#create-project-title')).toBeVisible();
     await page.locator('#new-proj-title').fill('Courtyard Residence Remodel');
     await page.locator('#new-proj-addr').fill('Site Ref: Residence 18B');
     await page.locator('#new-proj-currency').selectOption('CHF');
     await page.getByRole('button', { name: /Create Escrow Project/i }).click();
 
-    await expect(page.getByText('Courtyard Residence Remodel').first()).toBeVisible({
+    await expect(
+      page.locator('main').getByText('Courtyard Residence Remodel').first(),
+    ).toBeVisible({
       timeout: 15_000,
     });
 

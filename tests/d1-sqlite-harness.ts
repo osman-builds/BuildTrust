@@ -13,7 +13,9 @@ function normalizeParam(value: unknown): SQLInputValue {
   ) {
     return value;
   }
-  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+  if (typeof value === 'object') return JSON.stringify(value);
+  if (typeof value === 'symbol') return value.description ?? '';
+  return '';
 }
 
 class SqliteD1PreparedStatement {
@@ -111,13 +113,9 @@ export class SqliteD1Database {
   async batch<T = unknown>(
     statements: D1PreparedStatement[]
   ): Promise<D1Result<T>[]> {
-    const results: D1Result<T>[] = [];
     this.sqlite.exec('BEGIN IMMEDIATE');
     try {
-      for (const stmt of statements) {
-        const res = await stmt.run<T>();
-        results.push(res);
-      }
+      const results = await Promise.all(statements.map((stmt) => stmt.run<T>()));
       this.sqlite.exec('COMMIT');
       return results;
     } catch (err) {
